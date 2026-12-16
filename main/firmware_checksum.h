@@ -3,6 +3,9 @@
 
 #include <stdint.h>
 #include "esp_err.h"
+#include "esp_partition.h"
+
+esp_err_t firmware_checksum_partition(const esp_partition_t *partition, char hex[65], uint32_t *image_len);
 
 /**
  * Returns the SHA-256 of the running app image as a lowercase hex string.

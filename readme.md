@@ -26,6 +26,19 @@ This branch ports [StarMiner PR 2](https://github.com/ustarminer/StarMiner/pull/
 
 The HTTP management API and firmware uploads rely on network access controls. Restrict access to trusted administrators. The release checker uses this fork and does not install firmware automatically. A matching checksum identifies a build, without attesting to its safety.
 
+### GitHub OTA for StarMiner 601a (12 V)
+
+1. Check that AxeOS reports board `601a` and 12 V. In Network, enable **Enable Time Sync**, save and restart. This build checks TLS certificate dates for GitHub and TLS pools, so the clock must be set before connecting. Existing local builds need `CONFIG_MBEDTLS_HAVE_TIME_DATE=y` in `sdkconfig`.
+2. Install a build containing this feature once through **Update → Update Firmware → Browse**. Use only the extracted `esp-miner.bin` from the reviewed build or release. A factory image is for initial provisioning. Check the SHA-256 before uploading.
+3. For subsequent updates, open **Update → GitHub Releases → Check**. Review the stable version, choose **Install** and confirm. Keep power connected. The browser and the miner both need GitHub access. The miner must be in Wi-Fi station mode with a synchronized clock.
+4. After the automatic restart, check the installed version, select **Verify** and confirm your pool settings and worker. If a download fails, check time sync, GitHub access and API rate limits before retrying. The previous running image stays selected on verification failure.
+
+The miner fetches the latest stable release metadata itself, checks the confirmed tag and GitHub asset digest, and downloads only `esp-miner.bin` over HTTPS. It verifies the flashed application, project, version, size and SHA-256 before selecting the inactive partition. The embedded UI becomes active on success. A matching digest depends on the security of the repository, its maintainers and CI. It is not an independent firmware signature. Restrict HTTP management to a trusted LAN.
+
+### Publishing a stable OTA
+
+After merging to the default branch, open **Actions → Release StarMiner OTA → Run workflow** on that branch and enter a new, increasing version such as `v1.2.3`. Alternatively, push a stable `vX.Y.Z` tag on a reviewed commit from that branch. Use one method per version. The workflow tests AxeOS and the factory pool defaults, builds with ESP-IDF 6.0.2, checks the app descriptor and publishes `esp-miner.bin` and `esp-miner.bin.sha256` to [Releases](https://github.com/maelremrem/StarMiner/releases). Confirm that GitHub marks it as the latest stable release. Factory images and prereleases are separate. Protect the default branch, release tags and Actions permissions.
+
 ## StarMiner DC 12V hardware notes
 
 - Target hardware: StarMiner DC 12V boards derived from the open Bitaxe hardware design.
@@ -115,6 +128,7 @@ Available API endpoints:
 * `/api/system/restart` Restart the system
 * `/api/system/identify` Identify the device
 * `/api/system/OTA` Update system firmware
+* `/api/system/OTA/pull` Confirm a GitHub update (POST) or read progress (GET)
 * `/api/system/OTAWWW` Update AxeOS
 
 **PATCH**

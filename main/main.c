@@ -14,6 +14,7 @@
 #include "global_state.h"
 #include "system.h"
 #include "http_server.h"
+#include "ota_pull.h"
 #include "stratum_task.h"
 #include "i2c_bitaxe.h"
 #include "adc.h"
@@ -43,6 +44,7 @@ static void on_ntp_sync(struct timeval * tv)
 {
     (void) tv;
     sv2_noise_set_clock_trusted(true);
+    ota_clock_synced();
 }
 
 #define DEFAULT_GPIO_I2C_SDA CONFIG_GPIO_I2C_SDA

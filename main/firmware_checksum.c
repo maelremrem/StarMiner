@@ -61,6 +61,17 @@ static esp_err_t compute_app_sha256(const esp_partition_t *partition, uint8_t di
     return ESP_OK;
 }
 
+esp_err_t firmware_checksum_partition(const esp_partition_t *partition, char hex[65], uint32_t *image_len)
+{
+    uint8_t digest[SHA256_LEN];
+    esp_err_t err = compute_app_sha256(partition, digest, image_len);
+    if (err != ESP_OK) return err;
+    for (int i = 0; i < SHA256_LEN; i++) {
+        snprintf(&hex[i * 2], 3, "%02x", digest[i]);
+    }
+    return ESP_OK;
+}
+
 esp_err_t firmware_checksum_get_running(const char **sha256_hex, uint32_t *image_len)
 {
     if (sha256_hex == NULL) {
@@ -73,14 +84,10 @@ esp_err_t firmware_checksum_get_running(const char **sha256_hex, uint32_t *image
             return ESP_ERR_NOT_FOUND;
         }
 
-        uint8_t digest[SHA256_LEN];
-        esp_err_t err = compute_app_sha256(running, digest, &cached_image_len);
+        esp_err_t err = firmware_checksum_partition(running, cached_sha256_hex, &cached_image_len);
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "Failed to hash running firmware: %s", esp_err_to_name(err));
             return err;
-        }
-        for (int i = 0; i < SHA256_LEN; i++) {
-            snprintf(&cached_sha256_hex[i * 2], 3, "%02x", digest[i]);
         }
     }
 

@@ -8,7 +8,9 @@ import {
   SystemScoreboardEntry as ISystemScoreboardEntry,
   Settings,
   GenericResponse,
-  FirmwareChecksum
+  FirmwareChecksum,
+  FirmwarePullRequest,
+  FirmwarePullStatus
 } from '../generated/models';
 import { Api } from '../generated/api';
 import * as functions from '../generated/functions';
@@ -451,6 +453,20 @@ export class SystemApiService {
       };
       reader.readAsArrayBuffer(file);
     });
+  }
+
+  public startFirmwarePull(body: FirmwarePullRequest): Observable<FirmwarePullStatus> {
+    if (environment.mock || !this.api) {
+      return of({ state: 'error', progress: 0, message: 'A device is required to install firmware.' });
+    }
+    return from(this.api.invoke(functions.startFirmwarePull, { body })).pipe(timeout(API_TIMEOUT));
+  }
+
+  public getFirmwarePull(): Observable<FirmwarePullStatus> {
+    if (environment.mock || !this.api) {
+      return of({ state: 'idle', progress: 0, message: '' });
+    }
+    return from(this.api.invoke(functions.getFirmwarePull, {})).pipe(timeout(API_TIMEOUT));
   }
 
   public performOTAUpdate(file: File | Blob): Observable<HttpEvent<string>> {

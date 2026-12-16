@@ -1,7 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { map } from 'rxjs/operators';
 
 
 interface GithubReleaseAsset {
@@ -17,6 +16,8 @@ export interface GithubRelease {
   name: string;
   html_url: string;
   prerelease: boolean;
+  draft?: boolean;
+  body?: string | null;
   assets: GithubReleaseAsset[];
 }
 
@@ -30,11 +31,9 @@ export class GithubUpdateService {
   ) { }
 
 
-  public getReleases(): Observable<GithubRelease[]> {
-    return this.httpClient.get<GithubRelease[]>(
-      'https://api.github.com/repos/maelremrem/StarMiner/releases'
-    ).pipe(
-      map((releases: GithubRelease[]) => releases.filter((release: GithubRelease) => !release.prerelease))
+  public getLatestRelease(): Observable<GithubRelease> {
+    return this.httpClient.get<GithubRelease>(
+      'https://api.github.com/repos/maelremrem/StarMiner/releases/latest'
     );
   }
 

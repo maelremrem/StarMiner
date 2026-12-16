@@ -11,6 +11,10 @@ include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 
 project(esp-miner)
 
+if(NOT CONFIG_MBEDTLS_HAVE_TIME_DATE)
+    message(FATAL_ERROR "Enable CONFIG_MBEDTLS_HAVE_TIME_DATE=y in sdkconfig for GitHub OTA certificate checks.")
+endif()
+
 # Existing sdkconfig files override sdkconfig.defaults, including revoked roots.
 if(NOT CONFIG_MBEDTLS_CERTIFICATE_BUNDLE
    OR NOT CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_NONE

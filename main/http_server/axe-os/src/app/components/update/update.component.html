@@ -6,32 +6,37 @@
       <div class="card h-full">
         <h5>Current Version: {{(info$ | async)?.version}}</h5>
 
-        @if (checkLatestRelease == false) {
-          <h3>Latest Release: <button class="btn text-sm ml-2" (click)="handleReleaseCheck()">Check</button></h3>
-        } @else {
-          @if (latestRelease$ | async; as latestRelease) {
-            <h3>Latest Release:
-              <a style="text-decoration: underline;" target="_blank"
-              [href]="latestRelease.html_url">{{latestRelease.name}}</a>
-            </h3>
-            @if (latestEspMinerAsset$ | async; as asset) {
-                <div>
-                  <a style="text-decoration: underline;" target="_blank"
-                [href]="asset.browser_download_url">esp-miner.bin</a>
-                </div>
+        <h3>GitHub Releases
+          <button class="btn text-sm ml-2" [disabled]="checking || pulling" (click)="handleReleaseCheck()">
+            {{ checking ? 'Checking...' : 'Check' }}
+          </button>
+        </h3>
+        <small class="text-secondary block">maelremrem/StarMiner · Stable releases</small>
+        @if (releaseError) {
+          <p role="status" class="text-orange-500">{{ releaseError }}</p>
+        }
+        @if (latestRelease) {
+          <div class="mt-3">
+            <a class="underline" target="_blank" rel="noopener noreferrer" [href]="latestRelease.html_url">{{ latestRelease.tag_name }}</a>
+            @if (firmwareAsset; as asset) {
+              · <a class="underline" target="_blank" rel="noopener noreferrer" [href]="asset.browser_download_url">esp-miner.bin</a>
+            }
+          </div>
+          @if (info$ | async; as info) {
+            @if (pullBlocked(info); as reason) {
+              <small class="text-secondary mt-2 block">{{ reason }}</small>
             } @else {
-                <span class="text-orange-500 mb-3">
-                  Firmware binary is not yet available for this release. Please check back shortly.
-                </span>
-              }
-            <a class="text-secondary underline block mt-3 cursor-pointer" (click)="releaseNotesModal.isVisible = true">
-              Release Notes
-            </a>
-            <app-modal #releaseNotesModal [headline]="latestRelease.name">
+              <button class="btn my-3 w-full" [disabled]="pulling" (click)="installRelease(info)">
+                <i class="pi pi-download mr-2"></i>Install {{ latestRelease.tag_name }}
+              </button>
+              <small class="text-secondary block">The miner checks SHA-256 before rebooting. Keep power connected.</small>
+            }
+          }
+          @if (latestRelease.body) {
+            <button class="btn btn-secondary mt-3" (click)="releaseNotesModal.isVisible = true">Release Notes</button>
+            <app-modal #releaseNotesModal [headline]="latestRelease.tag_name">
               <div [innerHTML]="simpleMarkdownParser(latestRelease.body)"></div>
             </app-modal>
-          } @else {
-            <p>No release is available from maelremrem/StarMiner.</p>
           }
         }
 
@@ -131,6 +136,9 @@
 <app-modal #progressModal [headline]="'Updating ' + updateTarget" [closable]="updateStatus !== 'progress'">
   <div class="flex flex-col items-center justify-center p-4">
     @if (updateStatus === 'progress') {
+      @if (pulling) {
+        <div class="text-xl mb-3" role="status">{{ updateMessage }} {{ firmwareUpdateProgress }}%</div>
+      }
       @if (updateTarget === 'AxeOS' && websiteUpdateProgress !== null) {
         <div class="text-xl mb-3">
           Uploading... {{ websiteUpdateProgress }}%

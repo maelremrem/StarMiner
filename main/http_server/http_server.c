@@ -32,6 +32,7 @@
 #include "nvs_config.h"
 #include "system.h"
 #include "firmware_checksum.h"
+#include "ota_pull.h"
 #include "connect.h"
 #include "statistics_task.h"
 #include "theme_api.h"
@@ -443,6 +444,11 @@ static esp_err_t rest_api_wrapper(httpd_req_t * req)
     if (set_cors_headers(req) != ESP_OK) {
         httpd_resp_send_500(req);
         return ESP_OK;
+    }
+
+    // HTTP handlers run serially, but a pull continues in its own task.
+    if (req->method == HTTP_POST && ota_pull_active()) {
+        return HTTP_send_json_error(req, "409 Conflict", "A firmware update is in progress.");
     }
 
     esp_err_t (*handler)(httpd_req_t *) = (esp_err_t (*)(httpd_req_t *))req->user_ctx;
@@ -1836,6 +1842,8 @@ esp_err_t start_rest_server(GlobalState * GLOBAL_STATE)
         { .uri = "/api/system/blockFound/dismiss", .method = HTTP_POST,    .handler = POST_dismiss_block_found },
         { .uri = "/api/system/boot",               .method = HTTP_POST,    .handler = POST_system_boot },
         { .uri = "/api/system/identify",           .method = HTTP_POST,    .handler = POST_identify },
+        { .uri = "/api/system/OTA/pull",           .method = HTTP_GET,     .handler = GET_ota_pull },
+        { .uri = "/api/system/OTA/pull",           .method = HTTP_POST,    .handler = POST_ota_pull },
         { .uri = "/api/system/OTA",                .method = HTTP_POST,    .handler = POST_OTA_update },
         { .uri = "/api/system/OTAWWW",             .method = HTTP_POST,    .handler = POST_WWW_update },
         { .uri = "/api/system/pause",              .method = HTTP_POST,    .handler = POST_mining_pause },

@@ -1,5 +1,6 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 
+import { SystemInfo } from 'src/app/generated/models';
 import { UpdateComponent } from './update.component';
 import { ModalComponent } from '../modal/modal.component';
 import { CheckboxComponent } from '../checkbox/checkbox.component';
@@ -78,6 +79,79 @@ describe('UpdateComponent', () => {
       const msg = getHttpErrorMessage(err, '192.168.1.10');
       expect(msg).toBe('Write Error (Device: 192.168.1.10)');
     });
+  });
+
+  describe('GitHub firmware pull', () => {
+    const digest = 'sha256:' + 'b4'.repeat(32);
+    const info = { boardVersion: '601a', nominalVoltage: 12, useNTP: true, version: 'v1.9.9' } as SystemInfo;
+    let service: SystemApiService;
+    let release: GithubRelease;
+
+    beforeEach(() => {
+      service = TestBed.inject(SystemApiService);
+      release = {
+        id: 2, tag_name: 'v1.10.0', name: 'Stable', prerelease: false, html_url: '',
+        assets: [{ name: 'esp-miner.bin', browser_download_url: '', digest }]
+      };
+      component.latestRelease = release;
+    });
+
+    it('requires an eligible board, time sync and a newer stable version', () => {
+      expect(component.pullBlocked(info)).toBe('');
+      expect(component.pullBlocked({ ...info, boardVersion: '601' })).toBeTruthy();
+      expect(component.pullBlocked({ ...info, nominalVoltage: 5 })).toBeTruthy();
+      expect(component.pullBlocked({ ...info, useNTP: false })).toBeTruthy();
+      expect(component.pullBlocked({ ...info, version: 'v1.10.0' })).toBeTruthy();
+      expect(component.pullBlocked({ ...info, version: 'v1.11.0' })).toBeTruthy();
+      release.prerelease = true;
+      expect(component.pullBlocked(info)).toBeTruthy();
+    });
+
+    it('rejects a factory image and an absent or malformed SHA-256', () => {
+      release.assets[0].digest = null;
+      expect(component.pullBlocked(info)).toBeTruthy();
+      release.assets[0].digest = 'sha256:00';
+      expect(component.pullBlocked(info)).toBeTruthy();
+      release.assets[0] = { name: 'esp-miner-factory.bin', browser_download_url: '', digest };
+      expect(component.pullBlocked(info)).toBeTruthy();
+    });
+
+    it('does not start without confirmation', () => {
+      spyOn(window, 'confirm').and.returnValue(false);
+      const start = spyOn(service, 'startFirmwarePull');
+      component.installRelease(info);
+      expect(start).not.toHaveBeenCalled();
+    });
+
+    it('sends the confirmed tag and digest once and tracks the reboot', fakeAsync(() => {
+      spyOn(window, 'confirm').and.returnValue(true);
+      const start = spyOn(service, 'startFirmwarePull').and.returnValue(of({ state: 'checking', progress: 0, message: '' }));
+      spyOn(service, 'getFirmwarePull').and.returnValues(
+        of({ state: 'downloading', progress: 65, message: 'Downloading' }),
+        of({ state: 'verifying', progress: 100, message: 'Verifying' }),
+        of({ state: 'rebooting', progress: 100, message: 'Restarting' })
+      );
+      component.installRelease(info);
+      component.installRelease(info);
+      expect(start).toHaveBeenCalledOnceWith({ tag: release.tag_name, digest });
+      tick(1000);
+      expect(component.firmwareUpdateProgress).toBe(65);
+      tick(1000);
+      expect(component.updateStatus).toBe('progress');
+      tick(1000);
+      expect(component.updateStatus).toBe('success');
+    }));
+
+    it('stops polling and allows retry on an integrity error', fakeAsync(() => {
+      spyOn(window, 'confirm').and.returnValue(true);
+      spyOn(service, 'startFirmwarePull').and.returnValue(of({ state: 'checking', progress: 0, message: '' }));
+      spyOn(service, 'getFirmwarePull').and.returnValue(of({ state: 'error', progress: 0, message: 'SHA-256 mismatch' }));
+      component.installRelease(info);
+      tick(1000);
+      expect(component.updateStatus).toBe('error');
+      expect(component.updateMessage).toBe('SHA-256 mismatch');
+      expect(component.pulling).toBeFalse();
+    }));
   });
 
   describe('verifyFirmware', () => {

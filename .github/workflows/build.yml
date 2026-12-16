@@ -28,6 +28,8 @@ jobs:
         target: esp32s3
         command: GITHUB_ACTIONS="true" idf.py build && python tools/test_ca_bundle.py --build-dir build
         path: '.'
+    - name: Validate OTA app image
+      run: python3 tools/check_ota_image.py
     - uses: actions/setup-python@v6
       with:
         python-version: '3.10'

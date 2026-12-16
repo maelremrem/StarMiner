@@ -1,14 +1,15 @@
-import { Component, ViewChild, ElementRef } from '@angular/core';
-import { Observable, map, switchMap, catchError, of } from 'rxjs';
+import { Component, ViewChild, ElementRef, DestroyRef, inject, OnInit } from '@angular/core';
+import { Observable, switchMap, catchError, of, EMPTY, defer, expand, retry, timer } from 'rxjs';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse, HttpEventType } from '@angular/common/http';
 import { getHttpErrorMessage } from 'src/app/utils/error-handler';
 import { ToastrService } from 'ngx-toastr';
-import { GithubUpdateService } from 'src/app/services/github-update.service';
+import { GithubRelease, GithubUpdateService } from 'src/app/services/github-update.service';
 import { SystemApiService } from 'src/app/services/system.service';
 import { LiveDataService } from 'src/app/services/live-data.service';
 import { LocalStorageService } from 'src/app/local-storage.service';
 import { ModalComponent } from '../modal/modal.component';
-import { FirmwareChecksum, SystemInfo } from 'src/app/generated/models';
+import { FirmwareChecksum, FirmwarePullStatus, SystemInfo } from 'src/app/generated/models';
 import { AsyncPipe } from '@angular/common';
 import { CheckboxComponent } from '../checkbox/checkbox.component';
 import { FormsModule } from '@angular/forms';
@@ -19,20 +20,28 @@ const IGNORE_RELEASE_CHECK_WARNING = 'IGNORE_RELEASE_CHECK_WARNING';
 
 export type FirmwareVerifyStatus = 'idle' | 'checking' | 'match' | 'mismatch' | 'no-release' | 'no-digest' | 'error';
 
+const stableTag = /^v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$/;
+
 @Component({
   selector: 'app-update',
   templateUrl: './update.component.html',
   styleUrls: ['./update.component.scss'],
   imports: [ModalComponent, CheckboxComponent, ProgressbarComponent, FormsModule, AsyncPipe]
 })
-export class UpdateComponent {
+export class UpdateComponent implements OnInit {
+  private readonly destroyRef = inject(DestroyRef);
 
   public firmwareUpdateProgress: number = 0;
   public websiteUpdateProgress: number = 0;
 
-  public checkLatestRelease: boolean = false;
-  public latestRelease$: Observable<any>;
-  public latestEspMinerAsset$: Observable<any>;
+  public checking = false;
+  public releaseError = '';
+  public latestRelease: GithubRelease | null = null;
+  public pulling = false;
+
+  get firmwareAsset() {
+    return this.latestRelease?.assets?.find(asset => asset.name === 'esp-miner.bin');
+  }
 
   public info$: Observable<SystemInfo>;
 
@@ -61,18 +70,10 @@ export class UpdateComponent {
     private githubUpdateService: GithubUpdateService,
     private localStorageService: LocalStorageService,
   ) {
-    this.latestRelease$ = this.githubUpdateService.getReleases().pipe(map(releases => {
-      return (releases as any)[0];
-    }));
-
-    this.latestEspMinerAsset$ = this.latestRelease$.pipe(
-      map((release: any) => release?.assets?.find((asset: any) => asset.name === 'esp-miner.bin'))
-    );
-
     this.info$ = this.liveDataService.info$;
 
     // Reload page if firmware version changes
-    this.liveDataService.info$.subscribe(info => {
+    this.liveDataService.info$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(info => {
       if (this.currentVersion === undefined) {
         this.currentVersion = info.version;
       } else if (info.version !== this.currentVersion) {
@@ -81,7 +82,7 @@ export class UpdateComponent {
     });
 
     // Reload page when device comes back online after a successful update
-    this.liveDataService.connected$.subscribe(connected => {
+    this.liveDataService.connected$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(connected => {
       if (connected && this.updateStatus === 'success') {
         window.location.reload();
       }
@@ -211,7 +212,90 @@ export class UpdateComponent {
   }
 
   public handleReleaseCheck(): void {
-    this.requestGithubAccess(() => this.checkLatestRelease = true);
+    this.requestGithubAccess(() => {
+      this.checking = true;
+      this.releaseError = '';
+      this.latestRelease = null;
+      this.githubUpdateService.getLatestRelease().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: release => {
+          this.checking = false;
+          this.latestRelease = release;
+        },
+        error: err => {
+          this.checking = false;
+          this.releaseError = err.status === 404 ? 'No stable release yet.' : 'Cannot reach GitHub. Try again later.';
+        }
+      });
+    });
+  }
+
+  ngOnInit(): void {
+    this.systemService.getFirmwarePull().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: status => {
+        if (!this.pulling && ['checking', 'downloading', 'verifying', 'rebooting'].includes(status.state)) {
+          this.trackPull(of(status));
+        }
+      },
+      error: () => {}
+    });
+  }
+
+  public pullBlocked(info: SystemInfo): string {
+    const release = this.latestRelease;
+    if (info.boardVersion !== '601a' || info.nominalVoltage !== 12) return 'Requires StarMiner 601a (12 V).';
+    if (!release || release.draft || release.prerelease || !stableTag.test(release.tag_name)) return 'No stable update available.';
+    const current = stableTag.exec(info.version);
+    if (current) {
+      const next = stableTag.exec(release.tag_name)!;
+      const diff = [1, 2, 3].map(i => Number(next[i]) - Number(current[i])).find(value => value !== 0);
+      if (!diff || diff < 0) return 'Your firmware is up to date.';
+    }
+    if (!/^sha256:[a-f0-9]{64}$/.test(this.firmwareAsset?.digest ?? '')) return 'Waiting for the firmware and its SHA-256.';
+    if (!info.useNTP) return 'Enable Time Sync in Network, save and restart before installing.';
+    return '';
+  }
+
+  public installRelease(info: SystemInfo): void {
+    const tag = this.latestRelease?.tag_name;
+    const digest = this.firmwareAsset?.digest;
+    if (this.pulling || !tag || !digest || this.pullBlocked(info)) return;
+    if (!confirm('Install ' + tag + ' from maelremrem/StarMiner on this 601a (12 V)? The miner will download the firmware and restart. Keep power connected.')) return;
+    this.trackPull(this.systemService.startFirmwarePull({ tag, digest }));
+  }
+
+  private trackPull(initial: Observable<FirmwarePullStatus>): void {
+    this.pulling = true;
+    this.updateTarget = 'Firmware from GitHub';
+    this.updateStatus = 'progress';
+    this.updateMessage = 'Checking release...';
+    this.firmwareUpdateProgress = 0;
+    if (this.progressModal) this.progressModal.isVisible = true;
+
+    initial.pipe(
+      expand(status => ['checking', 'downloading', 'verifying'].includes(status.state)
+        ? timer(1000).pipe(switchMap(() => defer(() => this.systemService.getFirmwarePull()).pipe(
+          retry({ count: 3, delay: 1500 })
+        )))
+        : EMPTY),
+      takeUntilDestroyed(this.destroyRef)
+    ).subscribe({
+      next: status => {
+        this.firmwareUpdateProgress = status.progress;
+        this.updateMessage = status.message;
+        if (status.state === 'rebooting') {
+          this.updateStatus = 'success';
+        } else if (status.state === 'error' || status.state === 'idle') {
+          this.pulling = false;
+          this.updateStatus = 'error';
+          this.updateMessage ||= 'Update interrupted. Check the installed version.';
+        }
+      },
+      error: err => {
+        this.pulling = false;
+        this.updateStatus = 'error';
+        this.updateMessage = getHttpErrorMessage(err);
+      }
+    });
   }
 
   public handleFirmwareVerify(): void {
