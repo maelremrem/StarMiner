@@ -10,7 +10,7 @@ configuration before flashing. Not intended for 5 V Gamma 601.
   601a DC 12 V, BM1370, factory 525 MHz / 1150 mV.
 - [Manufacturer tuning guidance](https://ustarminer.com/blogs/blog/bitaxe-1-2-th-upgrade):
   supported controls 400–625 MHz, up to 1250 mV (not a stability guarantee).
-- This fork's `main/power/vcore.c`: VIN warning 11 V, cutoff 10.5 V,
+- This fork's `main/power/TPS546.c`: VIN warning 11 V, cutoff 10.5 V,
   overvoltage fault 14 V; TPS546 output current warning 25 A, fault 30 A.
 - `main/power/power.c`: power is regulator output V × I plus a 5 W offset,
   not measured AC/DC input power. Current is ASIC regulator output, not adapter input.

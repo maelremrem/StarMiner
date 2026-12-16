@@ -56,5 +56,14 @@ int main(void) {
     bad=good(s.point);bad.rpm=0;
     for(int i=0;i<20;i++) at_sample(&s,bad);
     assert(s.phase==AT_HALTED);
+    at_begin(&s,AT_ECO);
+    window(&s);
+    window(&s);
+    window(&s);
+    assert(s.point.mv < s.stable.mv);
+    for(int i=0;i<AT_SETTLE;i++) at_sample(&s,good(s.point));
+    bad=good(s.point);bad.vr=86;
+    at_sample(&s,bad);
+    assert(s.phase==AT_HALTED);
     puts("AutoTune tests passed");
 }

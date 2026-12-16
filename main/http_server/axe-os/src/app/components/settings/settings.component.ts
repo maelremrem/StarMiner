@@ -1,7 +1,8 @@
 import { Component, ViewChild, AfterViewInit, OnInit, OnDestroy } from '@angular/core';
+import { AsyncPipe, NgIf } from '@angular/common';
 import { FormGroup } from '@angular/forms';
 import { Observable, Subject, timer, of } from 'rxjs';
-import { catchError, exhaustMap, takeUntil } from 'rxjs/operators';
+import { catchError, exhaustMap, takeUntil, timeout } from 'rxjs/operators';
 import { EditComponent } from '../edit/edit.component';
 import { HttpClient } from '@angular/common/http';
 
@@ -21,6 +22,8 @@ interface AutoTuneStatus {
 
 @Component({
   selector: 'app-settings',
+  standalone: true,
+  imports: [AsyncPipe, NgIf, EditComponent],
   templateUrl: './settings.component.html',
 })
 export class SettingsComponent implements AfterViewInit, OnInit, OnDestroy {
@@ -41,6 +44,7 @@ export class SettingsComponent implements AfterViewInit, OnInit, OnDestroy {
   ngOnInit() {
     timer(0, 3000).pipe(
       exhaustMap(() => this.http.get<{autoTune?: AutoTuneStatus}>('/api/system/info').pipe(
+        timeout(8000),
         catchError(() => of(null))
       )),
       takeUntil(this.destroy$)
@@ -54,7 +58,7 @@ export class SettingsComponent implements AfterViewInit, OnInit, OnDestroy {
     this.sending = true;
     this.tuneError = '';
     this.http.patch('/api/system', { autoTune: profile }, { responseType: 'text' })
-      .pipe(takeUntil(this.destroy$))
+      .pipe(timeout(8000), takeUntil(this.destroy$))
       .subscribe({
         next: () => { this.sending = false; },
         error: () => {

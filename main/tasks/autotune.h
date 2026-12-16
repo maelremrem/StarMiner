@@ -80,14 +80,15 @@ static inline void at_sample(AtState *s, AtSample m) {
         || !isfinite(m.actual) || fabsf(m.actual - s->point.mhz) > 5
         || fabsf(m.core - s->point.mv) > 80 || m.rpm < 300;
     bool outside = m.chip > 65 || m.vr > 85 || m.power > at_power_limit(s->profile);
+    if ((outside && s->has_stable &&
+         (s->stable.mv > s->point.mv || s->stable.mhz > s->point.mhz)) ||
+        (invalid && s->seconds >= 10 && s->has_stable && s->stable.mv > s->point.mv)) {
+        at_halt(s, "Cannot safely restore higher-power point");
+        return;
+    }
     if (outside || (s->seconds >= 10 && invalid)) {
         if (++s->bad_samples >= 5) {
-            if (outside && s->has_stable &&
-                (s->stable.mv > s->point.mv || s->stable.mhz > s->point.mhz)) {
-                at_halt(s, "Cannot safely restore higher-power point");
-            } else {
-                at_fail(s, outside ? "Profile thermal/power limit" : "Missing or invalid telemetry");
-            }
+            at_fail(s, outside ? "Profile thermal/power limit" : "Missing or invalid telemetry");
             return;
         }
     } else {

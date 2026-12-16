@@ -10,6 +10,7 @@
 #include "utils.h"
 #include "asic_init.h"
 #include "asic_reset.h"
+#include "difficulty_controller.h"
 #include "driver/uart.h"
 #include "esp_timer.h"
 #include <string.h>
@@ -112,7 +113,6 @@ static float expected_hashrate(GlobalState * GLOBAL_STATE)
     return GLOBAL_STATE->POWER_MANAGEMENT_MODULE.frequency_value * GLOBAL_STATE->DEVICE_CONFIG.family.asic.small_core_count * GLOBAL_STATE->DEVICE_CONFIG.family.asic_count / 1000.0;
 }
 
-
 static portMUX_TYPE at_lock = portMUX_INITIALIZER_UNLOCKED;
 static AtState at_state;
 static AtState at_public;
@@ -160,7 +160,7 @@ static void at_publish(void)
     portEXIT_CRITICAL(&at_lock);
 }
 
-static bool at_supported(GlobalState *g)
+bool POWER_AUTOTUNE_supported(const GlobalState *g)
 {
     return g->DEVICE_CONFIG.family.id == GAMMA_V2 &&
         g->DEVICE_CONFIG.family.asic.id == BM1370 &&
@@ -179,7 +179,8 @@ static bool at_apply(GlobalState *g, AtPoint p)
         m->expected_hashrate = expected_hashrate(g);
         ASIC_set_frequency(g);
         ASIC_set_nonce_space(g);
-        if (fabsf(m->actual_frequency - p.mhz) > 5) return false;
+        difficulty_controller_update(g);
+        if (!isfinite(m->actual_frequency) || fabsf(m->actual_frequency - p.mhz) > 5) return false;
     }
     if (VCORE_set_voltage(g, p.mv / 1000.0f) != ESP_OK) return false;
     if (p.mhz != m->frequency_value) {
@@ -187,8 +188,9 @@ static bool at_apply(GlobalState *g, AtPoint p)
         m->expected_hashrate = expected_hashrate(g);
         ASIC_set_frequency(g);
         ASIC_set_nonce_space(g);
+        difficulty_controller_update(g);
     }
-    if (fabsf(m->actual_frequency - p.mhz) > 5) return false;
+    if (!isfinite(m->actual_frequency) || fabsf(m->actual_frequency - p.mhz) > 5) return false;
     at_applied = p;
     at_last_sample = esp_timer_get_time();
     ESP_LOGI(TAG, "AutoTune: %u MHz / %u mV", p.mhz, p.mv);
@@ -244,8 +246,8 @@ static bool at_control(GlobalState *g, bool paused)
         if (isfinite(at_manual_frequency) && at_manual_frequency >= 400 && at_manual_frequency <= 625) {
             manual.mhz = (uint16_t)at_manual_frequency;
         }
-        if (!at_supported(g) || paused || !g->ASIC_initalized || sys->mining_paused ||
-            sys->hardware_fault || sys->pools_unavailable || sys->is_firmware_update ||
+        if (!POWER_AUTOTUNE_supported(g) || paused || !g->ASIC_initalized || sys->mining_paused ||
+            sys->hardware_fault || sys->power_fault || sys->pools_unavailable || sys->is_firmware_update ||
             sys->overheat_mode || g->SELF_TEST_MODULE.is_active ||
             !isfinite(at_manual_frequency) || at_manual_frequency != manual.mhz ||
             !at_point_valid(manual)) {
@@ -291,10 +293,8 @@ static bool at_control(GlobalState *g, bool paused)
     return true;
 }
 
-void POWER_MANAGEMENT_init_frequency(void * pvParameters)
+void POWER_MANAGEMENT_init_frequency(GlobalState * GLOBAL_STATE)
 {
-    GlobalState * GLOBAL_STATE = (GlobalState *) pvParameters;
-
     float frequency = nvs_config_get_float(NVS_CONFIG_ASIC_FREQUENCY);
 
     GLOBAL_STATE->POWER_MANAGEMENT_MODULE.frequency_value = frequency;
@@ -351,7 +351,7 @@ void POWER_MANAGEMENT_task(void * pvParameters)
             is_paused = true;
         }
         // User pause, hardware fault, or all pools unreachable
-        bool wants_stop = sys_module->mining_paused || sys_module->hardware_fault || sys_module->pools_unavailable;
+        bool wants_stop = at_state.phase == AT_HALTED || sys_module->mining_paused || sys_module->hardware_fault || sys_module->pools_unavailable;
         if (wants_stop && !is_paused) {
             mining_stop(GLOBAL_STATE);
             is_paused = true;
@@ -421,7 +421,16 @@ void POWER_MANAGEMENT_task(void * pvParameters)
             
             uint16_t reduced_voltage = last_known_asic_voltage > ASIC_REDUCTION ? last_known_asic_voltage - ASIC_REDUCTION : 1000;
             float reduced_asic_frequency = last_known_asic_frequency > ASIC_REDUCTION ? last_known_asic_frequency - ASIC_REDUCTION : 400.0;
-            
+
+            // Never drop below the regulator's minimum core voltage. TPS546_set_vout()
+            // rejects anything lower (out of range), which leaves the VR stuck in a
+            // "power fault" — and the invalid value is persisted to NVS, so it survives
+            // reboots. Frequency reduction still provides the cooling headroom.
+            int16_t min_voltage = VCORE_get_voltage_min_mv(GLOBAL_STATE);
+            if (min_voltage > 0 && reduced_voltage < min_voltage) {
+                reduced_voltage = (uint16_t) min_voltage;
+            }
+
             nvs_config_set_u16(NVS_CONFIG_ASIC_VOLTAGE, reduced_voltage);
             nvs_config_set_float(NVS_CONFIG_ASIC_FREQUENCY, reduced_asic_frequency);
             
@@ -440,7 +449,9 @@ void POWER_MANAGEMENT_task(void * pvParameters)
         uint16_t core_voltage = GLOBAL_STATE->SELF_TEST_MODULE.is_active
                                  ? GLOBAL_STATE->DEVICE_CONFIG.family.asic.default_voltage_mv
                                  : nvs_config_get_u16(NVS_CONFIG_ASIC_VOLTAGE);
-        float asic_frequency = nvs_config_get_float(NVS_CONFIG_ASIC_FREQUENCY);
+        float asic_frequency = GLOBAL_STATE->SELF_TEST_MODULE.is_active
+                                 ? GLOBAL_STATE-> DEVICE_CONFIG.family.asic.default_frequency_mhz
+                                 : nvs_config_get_float(NVS_CONFIG_ASIC_FREQUENCY);
 
         if (core_voltage != last_core_voltage) {
             ESP_LOGI(TAG, "setting new vcore voltage to %umV", core_voltage);
@@ -456,6 +467,7 @@ void POWER_MANAGEMENT_task(void * pvParameters)
 
             ASIC_set_frequency(GLOBAL_STATE);
             ASIC_set_nonce_space(GLOBAL_STATE);
+            difficulty_controller_update(GLOBAL_STATE);
             
             last_asic_frequency = asic_frequency;
         }
