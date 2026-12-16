@@ -1,3 +1,4 @@
+#include "pool_user.h"
 #include "esp_log.h"
 #include "system.h"
 #include "global_state.h"
@@ -11,6 +12,7 @@
 #include "esp_timer.h"
 #include "esp_transport.h"
 #include <stdbool.h>
+#include <stdlib.h>
 #include <string.h>
 #include "utils.h"
 #include "miner_job.h"
@@ -135,19 +137,17 @@ esp_err_t stratum_v1_run(GlobalState *GLOBAL_STATE, uint16_t pool_idx)
     char stratum_url[256] = {0};
     char username[256] = {0};
     char password[256] = {0};
-    char cert_buf[512] = {0};
 
     if (pool->url) strlcpy(stratum_url, pool->url, sizeof(stratum_url));
     if (pool->user) strlcpy(username, pool->user, sizeof(username));
     if (pool->pass) strlcpy(password, pool->pass, sizeof(password));
-    if (pool->cert) strlcpy(cert_buf, pool->cert, sizeof(cert_buf));
 
     uint16_t port = pool->port;
     tls_mode tls = (tls_mode)pool->tls;
     uint16_t difficulty = pool->difficulty;
     bool extranonce_subscribe = pool->extranonce_subscribe;
 
-    if (stratum_url[0] == '\0' || port == 0) {
+    if (stratum_url[0] == '\0' || port == 0 || !pool_user_is_configured(username)) {
         ESP_LOGE(TAG, "Invalid pool configuration for pool %u", pool_idx);
         return ESP_ERR_INVALID_ARG;
     }
@@ -182,8 +182,10 @@ esp_err_t stratum_v1_run(GlobalState *GLOBAL_STATE, uint16_t pool_idx)
 
     ESP_LOGI(TAG, "Connecting to: stratum+tcp://%s:%d (%s)", stratum_url, port, conn_info.host_ip);
 
-    esp_transport_handle_t transport = STRATUM_V1_transport_init(tls, cert_buf[0] ? cert_buf : NULL);
+    char *cert = (tls == CUSTOM_CRT && pool->cert && *pool->cert) ? strdup(pool->cert) : NULL;
+    esp_transport_handle_t transport = STRATUM_V1_transport_init(tls, cert);
     if (!transport) {
+        free(cert);
         ESP_LOGE(TAG, "Transport initialization failed.");
         snprintf(GLOBAL_STATE->SYSTEM_MODULE.pool_connection_info,
                  sizeof(GLOBAL_STATE->SYSTEM_MODULE.pool_connection_info), "Internal error");
@@ -196,6 +198,7 @@ esp_err_t stratum_v1_run(GlobalState *GLOBAL_STATE, uint16_t pool_idx)
     }
 
     esp_err_t ret = esp_transport_connect(transport, conn_info.host_ip, port, TRANSPORT_TIMEOUT_MS);
+    free(cert);
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "Transport unable to connect to %s:%d (errno %d)", stratum_url, port, ret);
         snprintf(GLOBAL_STATE->SYSTEM_MODULE.pool_connection_info,
@@ -472,31 +475,34 @@ bool stratum_v1_probe_pool(GlobalState *GLOBAL_STATE, uint16_t pool_idx)
     char url[256] = {0};
     char user[256] = {0};
     char pass[256] = {0};
-    char cert_buf[512] = {0};
 
     if (pool->url) strlcpy(url, pool->url, sizeof(url));
     if (pool->user) strlcpy(user, pool->user, sizeof(user));
     if (pool->pass) strlcpy(pass, pool->pass, sizeof(pass));
-    if (pool->cert) strlcpy(cert_buf, pool->cert, sizeof(cert_buf));
 
     uint16_t port = pool->port;
     tls_mode tls = (tls_mode)pool->tls;
 
-    if (url[0] == '\0' || port == 0) return false;
+    if (url[0] == '\0' || port == 0 || !pool_user_is_configured(user)) return false;
 
     stratum_connection_info_t conn_info;
     if (stratum_socket_resolve(url, port, &conn_info) != ESP_OK) {
         return false;
     }
 
-    esp_transport_handle_t transport = STRATUM_V1_transport_init(tls, cert_buf[0] ? cert_buf : NULL);
-    if (!transport) return false;
+    char *cert = (tls == CUSTOM_CRT && pool->cert && *pool->cert) ? strdup(pool->cert) : NULL;
+    esp_transport_handle_t transport = STRATUM_V1_transport_init(tls, cert);
+    if (!transport) {
+        free(cert);
+        return false;
+    }
 
     if (tls != DISABLED) {
         esp_transport_ssl_set_common_name(transport, url);
     }
 
     esp_err_t err = esp_transport_connect(transport, conn_info.host_ip, port, TRANSPORT_TIMEOUT_MS);
+    free(cert);
     if (err != ESP_OK) {
         esp_transport_close(transport);
         esp_transport_destroy(transport);

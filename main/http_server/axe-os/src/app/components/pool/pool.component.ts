@@ -45,7 +45,11 @@ export class PoolComponent implements OnInit {
   private previousSec: number = 1;
   private pendingDeletePoolIds: number[] = [];
 
-  public readonly DEFAULT_BITCOIN_ADDRESS = 'bc1qnp980s5fpp8l94p5cvttmtdqy8rvrq74qly2yrfmzkdsntqzlc5qkc4rkq';
+  private readonly factoryUsers = [
+    'bc1qnp980s5fpp8l94p5cvttmtdqy8rvrq74qly2yrfmzkdsntqzlc5qkc4rkq',
+    'bc1ps34xh754aryvrysgx3l6jrs74drfh2da58ptjfn6027zwsjcxfas5qvxac',
+    'replace-this-with-your-btc-address'
+  ];
 
   public showPassword: boolean[] = [];
   public showAdvancedOptions: boolean[] = [];
@@ -140,7 +144,6 @@ export class PoolComponent implements OnInit {
             id: [pool.id],
             stratumProtocol: [pool.stratumProtocol || 'SV1'],
             stratumURL: [pool.stratumURL || '', [
-              Validators.required,
               Validators.pattern(/^(?!.*stratum\+tcp:\/\/)(?!.*:[1-9]\d{0,4}$).*$/),
             ]],
             stratumPort: [pool.stratumPort || 3333, [
@@ -149,7 +152,7 @@ export class PoolComponent implements OnInit {
               Validators.min(0),
               Validators.max(65535)
             ]],
-            stratumUser: [pool.stratumUser || '', [Validators.required]],
+            stratumUser: [pool.stratumUser || '', [this.validatePoolUser]],
             stratumPassword: [pool.stratumPassword || '*****'],
             stratumSuggestedDifficulty: [pool.stratumSuggestedDifficulty || 0, [Validators.required]],
             stratumExtranonceSubscribe: [pool.stratumExtranonceSubscribe == true, [Validators.required]],
@@ -167,7 +170,7 @@ export class PoolComponent implements OnInit {
           primaryPoolIndex: [info.primaryPoolIndex, [Validators.required]],
           secondaryPoolIndex: [info.secondaryPoolIndex, [Validators.required]],
           pools: this.fb.array(poolsFormGroups)
-        });
+        }, { validators: this.validatePoolSelection });
 
         for (let i = 0; i < poolsFormGroups.length; i++) {
           this.setupTlsValidationForIndex(i);
@@ -277,7 +280,7 @@ export class PoolComponent implements OnInit {
           Validators.min(0),
           Validators.max(65535)
         ]],
-        stratumUser: ['', [Validators.required]],
+        stratumUser: ['', [Validators.required, this.validatePoolUser]],
         stratumPassword: [''],
         stratumSuggestedDifficulty: [0, [Validators.required]],
         stratumExtranonceSubscribe: [false, [Validators.required]],
@@ -333,6 +336,7 @@ export class PoolComponent implements OnInit {
   }
 
   public updateSystem() {
+    if (this.form.invalid) return;
     const form = this.form.getRawValue();
 
     this.systemService.updateSystem(this.uri, form)
@@ -474,19 +478,28 @@ export class PoolComponent implements OnInit {
     return option.value;
   }
 
-  isUsingDefaultAddress(index: number): boolean {
-    if (!this.poolsArray) return false;
-    const poolGroup = this.poolsArray.at(index);
-    const userValue = poolGroup?.get('stratumUser')?.value || '';
-    return userValue.includes(this.DEFAULT_BITCOIN_ADDRESS);
-  }
+  private readonly validatePoolUser: ValidatorFn = control => {
+    const user = control.value || '';
+    if (this.factoryUsers.some(value => user.toLowerCase().includes(value))) {
+      return { factoryUser: true };
+    }
+    return /[\s\x00-\x1f\x7f"\\]/.test(user) || new TextEncoder().encode(user).length > 255
+      ? { invalidUser: true } : null;
+  };
+
+  private readonly validatePoolSelection: ValidatorFn = form => {
+    const secondary = form.get('secondaryPoolIndex')?.value;
+    const pools = form.get('pools') as FormArray;
+    for (const pool of pools.controls) {
+      const { id, stratumURL, stratumUser } = pool.value;
+      if (id === secondary && !stratumURL && !stratumUser) continue;
+      if (!stratumURL?.trim() || !stratumUser) return { incompletePool: true };
+    }
+    return null;
+  };
 
   isAnyPoolUsingDefaultAddress(): boolean {
-    if (!this.form || !this.poolsArray) return false;
-    for (let i = 0; i < this.poolsArray.length; i++) {
-      if (this.isUsingDefaultAddress(i)) return true;
-    }
-    return false;
+    return this.poolsArray.controls.some(pool => pool.get('stratumUser')?.hasError('factoryUser'));
   }
 
   isPoolV2Enabled(index: number): boolean {

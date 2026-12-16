@@ -1,8 +1,8 @@
 [![](https://dcbadge.vercel.app/api/server/3E8ca2dkcC)](https://discord.gg/osmu)
 
-![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/awxhw/StarMiner/total)
-![GitHub commit activity](https://img.shields.io/github/commit-activity/t/awxhw/StarMiner)
-![GitHub contributors](https://img.shields.io/github/contributors/awxhw/StarMiner)
+![GitHub Downloads (all assets, all releases)](https://img.shields.io/github/downloads/maelremrem/StarMiner/total)
+![GitHub commit activity](https://img.shields.io/github/commit-activity/t/maelremrem/StarMiner)
+![GitHub contributors](https://img.shields.io/github/contributors/maelremrem/StarMiner)
 ![Alt](https://repobeats.axiom.co/api/embed/70889479b1e002c18a184b05bc5cbf2ed3718579.svg "Repobeats analytics image")
 
 <p align="center">
@@ -15,13 +15,16 @@ StarMiner ESP-Miner is a firmware fork for StarMiner, a DC 12V Bitaxe-derived op
 
 For stock Bitaxe hardware, use the upstream [ESP-Miner releases](https://github.com/bitaxeorg/ESP-Miner/releases/latest) and upstream [factory image flashing instructions](https://github.com/bitaxeorg/ESP-Miner/blob/master/flashing.md). For StarMiner DC 12V boards, build and flash images from this fork with the matching `config-601a.csv` file.
 
-### Maintaining notes
-Ideally you should keep the FAMILY_GAMMA_V2 define, along with the TPS546_CONFIG_GAMMA_V2 define in TPS546.c, as if you compile for the 601a board it'll use those as the defaults instead of the 5v defaults of the normal gamma 601.
-You *dont* need to use this fork if you prefer not to, with the newer version of the esp-miner firmware, you can pass a config file to configure the TPS546 (which is the only "difference" of the StarMiner varient of this miner).
-I made a custom (its just the normal `./configs/config-601a.csv` with boardversion set to 601 instead of 601a) config that you can pass to the *official* esp-miner firmware at https://github.com/bitaxeorg/ESP-Miner.
-Just flash the normal 601 firmware from that repo with my `./configs/config-601a-spoof.csv` file using bitaxetool, and now you have official firmware. The AxeOS interface *will* call the device bitaxe gamma 601, and Gamma, instead of bitaxe gamma 601a and GammaV2... if you dont care about the *small* changes like that, flashing official firmware with my 601a-spoof config will work perfectly fine.
+### Pool setup and updates
 
-I may, or may not maintain this fork for the starminer bitaxe gamma 601 specific things such as a default firmware config and ui name changes/boardversion implementations or not... I highly recommend just using the config on the official firmware, there is not *too* much point to use this specific firmware fork, as its just slightly tweaked.
+This branch ports [StarMiner PR 2](https://github.com/ustarminer/StarMiner/pull/2) at `3570c9e` with the ESP-Miner base at `bb4fd0c`. Build with ESP-IDF v6.0.2 and Node 24. Use `configs/config-601a.csv` for the StarMiner 601a. The compatibility file `config-601a-spoof.csv` reports a different board ID and is excluded from factory releases. Do not select it for a stock 601.
+
+1. Connect the miner to a trusted, isolated network. Keep the setup AP and management interface away from untrusted clients. Bluetooth provisioning is off by default. Enabling `CONFIG_ENABLE_BLE_SETUP` lets nearby devices write settings during setup.
+2. In AxeOS, open Pool and verify the host, port and transport. Use your own public receiving address or pool account in User. Never enter private keys or a recovery phrase. Use a worker password dedicated to this pool.
+3. Leave both fallback host and user blank to disable failover. If you enable it, check both accounts independently. Prefer authenticated TLS or SV2 with the pool's verified authority key and authentication required.
+4. Save, reboot and verify the worker on the pool operator's dashboard. Check the payout destination there too. OTA preserves saved pool slots. The firmware blocks both known factory users, but cannot prove who owns a different address.
+
+The HTTP management API and firmware uploads rely on network access controls. Restrict access to trusted administrators. The release checker uses this fork and does not install firmware automatically. A matching checksum identifies a build, without attesting to its safety.
 
 ## StarMiner DC 12V hardware notes
 
@@ -175,6 +178,7 @@ curl -X PATCH http://YOUR-BITAXE-IP/api/system \
      -H "Content-Type: application/json" \
      -d '{"fanspeed": "desired_speed_value"}'
 
+# Replace the example user before saving each pool.
 # Configure a Stratum V1 Pool (Slot Index 0)
 curl -X PUT http://YOUR-BITAXE-IP/api/system/pools/0 \
      -H "Content-Type: application/json" \
@@ -182,7 +186,7 @@ curl -X PUT http://YOUR-BITAXE-IP/api/system/pools/0 \
        "stratumProtocol": "SV1",
        "stratumURL": "solo.ckpool.org",
        "stratumPort": 3333,
-       "stratumUser": "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa.worker1",
+       "stratumUser": "replace-this-with-your-btc-address.worker1",
        "stratumPassword": "x",
        "stratumSuggestedDifficulty": 0,
        "stratumExtranonceSubscribe": true,
@@ -197,7 +201,7 @@ curl -X PUT http://YOUR-BITAXE-IP/api/system/pools/1 \
        "stratumProtocol": "SV2",
        "stratumURL": "v2.srtm.ocean.xyz",
        "stratumPort": 3334,
-       "stratumUser": "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa.worker1",
+       "stratumUser": "replace-this-with-your-btc-address.worker1",
        "stratumPassword": "x",
        "stratumSuggestedDifficulty": 0,
        "stratumExtranonceSubscribe": true,
@@ -332,7 +336,7 @@ This configuration allows you to edit locally and compile the source code using 
 These instructions will assume an installation to your home directory.
 ```
 cd ~
-git clone --recursive https://github.com/awxhw/StarMiner.git
+git clone --recursive --branch port/starminer-pr2 https://github.com/maelremrem/StarMiner.git
 cd StarMiner
 git checkout <the branch you want>
 git submodule update --init --recursive
@@ -363,7 +367,7 @@ Once the build is done exit out of the docker session and flash the new firmware
 
 This project uses git submodules (e.g. libsecp256k1 and yyjson). Clone with `--recursive`:
 ```
-git clone --recursive https://github.com/awxhw/StarMiner.git
+git clone --recursive --branch port/starminer-pr2 https://github.com/maelremrem/StarMiner.git
 ```
 
 If you already have a checkout, initialize the submodules with:
@@ -387,17 +391,10 @@ Note: if using VSCode, you may have to configure the settings.json file to match
 With the StarMiner/Bitaxe connected to your computer via USB, run:
 
 ```
-<<<<<<< HEAD
-bitaxetool --config ./config-601a.cvs --firmware ./esp-miner-merged.bin
+bitaxetool --config ./configs/config-601a.csv --firmware ./esp-miner-merged.bin
 ```
 
-where 601a is the config file for your hardware version. For StarMiner DC 12V boards, use the config file that matches the StarMiner hardware variant from this fork. You can see the list of available config files in the root of the repository.
-=======
-bitaxetool --config ./configs/config-xxx.csv --firmware ./esp-miner-merged.bin
-```
-
-where xxx is the config file for your hardware version. You can see the list of available config files in the `configs` directory.
->>>>>>> upstream/master
+This example is for the 601a only. Check the board marking and use the matching file in `configs/`. Writing the configuration overwrites saved settings.
 
 A custom board version is also possible with `configs/config-custom.csv`. A custom board needs to be based on an existing `devicemodel` and `asicmodel`.
 
@@ -426,7 +423,7 @@ the Stratum Host and Stratum Port.
 | :---: | :---: | :---: | :---: |
 | support@ustarminer.com | <img src="image/telegram.png" alt="Telegram contact QR code" width="120"> | <img src="image/whatsapp.png" alt="WhatsApp contact QR code" width="120"> | [www.ustarminer.com](https://www.ustarminer.com/) |
 
-For StarMiner DC 12V hardware questions, firmware issues, or compatibility reports, please contact support or open a [GitHub issue](https://github.com/awxhw/StarMiner/issues) with your board variant, firmware version, power supply details, and relevant logs.
+For StarMiner DC 12V hardware questions, firmware issues, or compatibility reports, please contact support or open a [GitHub issue](https://github.com/maelremrem/StarMiner/issues) with your board variant, firmware version, power supply details, and relevant logs.
 
 ## Brand and trademark notice
 

@@ -1,5 +1,13 @@
 menu "Bitaxe Configuration"
 
+    config ENABLE_BLE_SETUP
+        bool "Enable unauthenticated Bluetooth provisioning during Wi-Fi setup"
+        depends on BT_NIMBLE_ENABLED
+        default n
+        help
+            Nearby clients can change Wi-Fi and pool settings during setup.
+            Only enable this in a trusted environment.
+
     menu "GPIO Pin Configuration"
 
         config GPIO_BUTTON_BOOT
@@ -124,9 +132,9 @@ menu "Stratum Configuration"
 
     config FALLBACK_STRATUM_URL
         string "Fallback Stratum Address"
-        default "solo.ckpool.org"
+        default ""
         help
-            The example will connect to this Stratum pool address if the primary fails.
+            Leave empty to disable fallback mining.
 
     config FALLBACK_STRATUM_PORT
         int "Fallback Stratum Port"
@@ -171,7 +179,7 @@ menu "Stratum Configuration"
 
     config STRATUM_USER
         string "Stratum username"
-        default "replace-this-with-your-btc-address.bitaxe"
+        default ""
         help
             Stratum user to use with pool
 
@@ -183,7 +191,7 @@ menu "Stratum Configuration"
 
     config FALLBACK_STRATUM_USER
         string "Fallback Stratum username"
-        default "replace-this-with-your-btc-address.bitaxe"
+        default ""
         help
             Fallback Stratum user to use with pool
 

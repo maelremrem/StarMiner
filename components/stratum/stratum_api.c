@@ -818,7 +818,7 @@ int STRATUM_V1_authorize(esp_transport_handle_t transport, int send_uid, const c
     snprintf(authorize_msg, sizeof(authorize_msg),
         "{\"id\":%d,\"method\":\"mining.authorize\",\"params\":[\"%s\",\"%s\"]}\n",
         send_uid, username, pass);
-    debug_stratum_tx(authorize_msg);
+    ESP_LOGI(TAG, "tx: mining.authorize (credentials hidden)");
 
     return stratum_socket_send_all(transport, authorize_msg, strlen(authorize_msg));
 }

@@ -1,3 +1,4 @@
+#include "pool_user.h"
 #include "esp_log.h"
 #include "esp_heap_caps.h"
 #include "esp_transport.h"
@@ -44,11 +45,16 @@ bool stratum_reconnect_requested(void)
     return s_should_reconnect;
 }
 
+static bool pool_is_ready(const PoolConfig *pool)
+{
+    return pool->url && pool->url[0] && pool->port && pool_user_is_configured(pool->user);
+}
+
 bool stratum_probe_pool(GlobalState *gs, uint16_t pool_idx)
 {
     if (!gs || pool_idx >= MAX_POOLS) return false;
     const PoolConfig *pool = &gs->SYSTEM_MODULE.pools[pool_idx];
-    if (!pool->url || pool->url[0] == '\0' || pool->port == 0) return false;
+    if (!pool_is_ready(pool)) return false;
 
     if (pool->protocol == STRATUM_PROTOCOL_V2) {
         return stratum_v2_probe_pool(gs, pool_idx);
@@ -154,8 +160,18 @@ void stratum_task(void *pvParameters)
 
         uint16_t prim_idx = GLOBAL_STATE->SYSTEM_MODULE.primary_pool_index;
         uint16_t sec_idx = GLOBAL_STATE->SYSTEM_MODULE.secondary_pool_index;
-        bool has_fallback = (GLOBAL_STATE->SYSTEM_MODULE.pools[sec_idx].url != NULL &&
-                             GLOBAL_STATE->SYSTEM_MODULE.pools[sec_idx].url[0] != '\0');
+        SystemModule *sys = &GLOBAL_STATE->SYSTEM_MODULE;
+        if (!pool_is_ready(&sys->pools[prim_idx])) {
+            sys->pools_unavailable = true;
+            sys->is_using_fallback = false;
+            strlcpy(sys->pool_connection_info, "Configure pool user", sizeof(sys->pool_connection_info));
+            consecutive_pool_failures = 0;
+            retry_attempts = 0;
+            vTaskDelay(pdMS_TO_TICKS(1000));
+            continue;
+        }
+        bool has_fallback = sec_idx != prim_idx && pool_is_ready(&sys->pools[sec_idx]);
+        if (!has_fallback) sys->is_using_fallback = false;
 
         int threshold = has_fallback ? 2 : 1;
 
@@ -206,6 +222,7 @@ void stratum_task(void *pvParameters)
         uint16_t active_idx = GLOBAL_STATE->SYSTEM_MODULE.is_using_fallback ? sec_idx : prim_idx;
         stratum_protocol_t protocol = GLOBAL_STATE->SYSTEM_MODULE.pools[active_idx].protocol;
 
+        sys->pools_unavailable = false;
         s_running_pool_idx = active_idx;
         s_should_reconnect = false;
         esp_err_t err;

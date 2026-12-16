@@ -5,7 +5,7 @@
         <div class="bg-yellow-100 dark:bg-yellow-950/20 border border-yellow-500 dark:border-yellow-800 text-yellow-900 dark:text-yellow-200 mb-4 p-3 rounded flex items-center gap-2">
           <i class="pi pi-exclamation-triangle text-xl text-yellow-700 dark:text-yellow-500"></i>
           <div>
-            <strong>Warning:</strong> You are using the default factory Bitcoin address. Please change the <strong>User</strong> field to your own Bitcoin address to receive mining rewards.
+            Factory addresses are blocked. Replace each one with your own payout address or pool account.
           </div>
         </div>
       }
@@ -36,6 +36,10 @@
 
       <h2 class="mb-3 text-main">Pool Configurations <span class="text-sm text-secondary font-normal ml-2">({{ poolsArray.length }}/8)</span></h2>
 
+      <p class="mb-3">Enter your public receiving address or pool account. Never enter a seed phrase or private key. Leave both fallback host and user empty to disable it.</p>
+      @if (form.hasError('incompletePool')) {
+        <p class="mb-3 text-orange-500">Each active pool needs a host and a user before mining can start.</p>
+      }
       <div formArrayName="pools" class="flex flex-col gap-4 mb-4">
         @for (poolControl of poolsArray.controls; track poolControl; let i = $index) {
           <div [formGroupName]="i" class="border border-surface bg-bg-card rounded shadow hover:shadow-md transition-shadow duration-200 overflow-hidden">
@@ -124,6 +128,9 @@
                 <label [htmlFor]="'stratumUser_' + poolControl.get('id')?.value" class="w-full md:w-2/12 font-medium">User</label>
                 <div class="w-full md:w-10/12">
                   <input class="input-text" [id]="'stratumUser_' + poolControl.get('id')?.value" formControlName="stratumUser" sensitive-data type="text" />
+                  @if (poolControl.get('stratumUser')?.invalid) {
+                    <small class="text-red-500">Enter your own pool user without spaces, quotes or backslashes (255 bytes maximum).</small>
+                  }
                 </div>
               </div>
 

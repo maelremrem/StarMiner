@@ -1,3 +1,4 @@
+#include "pool_user.h"
 #include "setup_ble.h"
 
 #include <stdbool.h>
@@ -256,6 +257,12 @@ static esp_err_t setup_ble_apply_config(void)
     if (setup_ble_state.written[SETUP_BLE_FIELD_POOL_PORT] &&
         !setup_ble_parse_port(setup_ble_state.pool_port, &port)) {
         setup_ble_set_status("ERROR_INVALID_POOL_PORT");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (setup_ble_state.written[SETUP_BLE_FIELD_POOL_USER] &&
+        !pool_user_is_configured(setup_ble_state.pool_user)) {
+        setup_ble_set_status("ERROR_INVALID_POOL_USER");
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -586,7 +593,7 @@ static const struct ble_gatt_chr_def setup_ble_characteristics[] = {
         .access_cb = setup_ble_access_cb,
         .arg = (void *)SETUP_BLE_FIELD_WIFI_PASSWORD,
         .descriptors = SETUP_BLE_USER_DESC("WiFi Password"),
-        .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP,
+        .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP,
     },
     {
         .uuid = &setup_ble_pool_url_uuid.u,
@@ -614,7 +621,7 @@ static const struct ble_gatt_chr_def setup_ble_characteristics[] = {
         .access_cb = setup_ble_access_cb,
         .arg = (void *)SETUP_BLE_FIELD_POOL_PASSWORD,
         .descriptors = SETUP_BLE_USER_DESC("Pool Password"),
-        .flags = BLE_GATT_CHR_F_READ | BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP,
+        .flags = BLE_GATT_CHR_F_WRITE | BLE_GATT_CHR_F_WRITE_NO_RSP,
     },
     {
         .uuid = &setup_ble_status_uuid.u,

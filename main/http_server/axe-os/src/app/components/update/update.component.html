@@ -30,25 +30,27 @@
             <app-modal #releaseNotesModal [headline]="latestRelease.name">
               <div [innerHTML]="simpleMarkdownParser(latestRelease.body)"></div>
             </app-modal>
+          } @else {
+            <p>No release is available from maelremrem/StarMiner.</p>
           }
         }
 
         <div class="mt-4 pt-3 border-t border-white/10">
           <h5 class="mb-2">Firmware Integrity: <button class="btn text-sm ml-2" [disabled]="verifyStatus === 'checking'" (click)="handleFirmwareVerify()">Verify</button></h5>
-          <small class="text-secondary block">Compares the SHA-256 of the running firmware with the official esp-miner.bin of the same release.</small>
+          <small class="text-secondary block">Compares the SHA-256 of the running firmware with esp-miner.bin from maelremrem/StarMiner of the same release.</small>
 
           @switch (verifyStatus) {
             @case ('checking') {
               <div class="mt-2">Computing checksum...</div>
             }
             @case ('match') {
-              <div class="mt-2 text-green-500 flex items-center gap-2"><i class="pi pi-check-circle"></i>Matches the official <a class="underline" target="_blank" [href]="verifyReleaseUrl">{{ deviceChecksum?.version }}</a> release</div>
+              <div class="mt-2 text-green-500 flex items-center gap-2"><i class="pi pi-check-circle"></i>Matches the fork’s <a class="underline" target="_blank" [href]="verifyReleaseUrl">{{ deviceChecksum?.version }}</a> release</div>
             }
             @case ('mismatch') {
-              <div class="mt-2 text-red-500 flex items-center gap-2"><i class="pi pi-times-circle"></i>Does not match the official <a class="underline" target="_blank" [href]="verifyReleaseUrl">{{ deviceChecksum?.version }}</a> release</div>
+              <div class="mt-2 text-red-500 flex items-center gap-2"><i class="pi pi-times-circle"></i>Does not match the fork’s <a class="underline" target="_blank" [href]="verifyReleaseUrl">{{ deviceChecksum?.version }}</a> release</div>
             }
             @case ('no-release') {
-              <div class="mt-2 text-orange-500">No official release found for {{ deviceChecksum?.version }}. This is likely a development or custom build.</div>
+              <div class="mt-2 text-orange-500">No fork release found for {{ deviceChecksum?.version }}. This is likely a development or custom build.</div>
             }
             @case ('no-digest') {
               <div class="mt-2 text-orange-500">The {{ deviceChecksum?.version }} release does not provide a checksum for esp-miner.bin.</div>
@@ -66,7 +68,7 @@
         </div>
         <app-modal #privacyModal [headline]="'Privacy Warning'">
           <p>
-            Please note, this will connect to <strong>github.com</strong> to look up official releases.
+            Please note, this will connect to <strong>github.com</strong> to look up releases from maelremrem/StarMiner.
           </p>
           <p class="flex items-center gap-2">
             <app-checkbox

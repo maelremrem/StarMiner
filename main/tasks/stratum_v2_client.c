@@ -1,3 +1,4 @@
+#include "pool_user.h"
 #include "esp_log.h"
 #include "esp_transport.h"
 #include "esp_transport_tcp.h"
@@ -391,7 +392,7 @@ esp_err_t stratum_v2_run(GlobalState *GLOBAL_STATE, uint16_t pool_idx)
     sv2_channel_type_t channel_type = pool->sv2_channel_type;
     bool require_auth = pool->sv2_require_auth;
 
-    if (stratum_url[0] == '\0' || port == 0) {
+    if (stratum_url[0] == '\0' || port == 0 || !pool_user_is_configured(user)) {
         ESP_LOGE(TAG, "Invalid pool configuration for pool %u", pool_idx);
         return ESP_ERR_INVALID_ARG;
     }
@@ -861,7 +862,7 @@ bool stratum_v2_probe_pool(GlobalState *GLOBAL_STATE, uint16_t pool_idx)
     sv2_channel_type_t channel_type = pool->sv2_channel_type;
     bool require_auth = pool->sv2_require_auth;
 
-    if (url[0] == '\0' || port == 0) return false;
+    if (url[0] == '\0' || port == 0 || !pool_user_is_configured(pool->user)) return false;
 
     stratum_connection_info_t conn_info;
     if (stratum_socket_resolve(url, port, &conn_info) != ESP_OK) {

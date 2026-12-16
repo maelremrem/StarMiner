@@ -1,3 +1,4 @@
+#include "pool_user.h"
 #include <pthread.h>
 #include <fcntl.h>
 #include <string.h>
@@ -683,7 +684,9 @@ static bool validate_pool_json(const cJSON *pool_item, int i) {
     }
 
     cJSON *url = cJSON_GetObjectItem(pool_item, "stratumURL");
-    if (!url || !cJSON_IsString(url) || strlen(url->valuestring) == 0) {
+    cJSON *user = cJSON_GetObjectItem(pool_item, "stratumUser");
+    bool disabled = cJSON_IsString(url) && !*url->valuestring && cJSON_IsString(user) && !*user->valuestring;
+    if (!cJSON_IsString(url) || (!disabled && !*url->valuestring)) {
         ESP_LOGW(TAG, "Pool %d: stratumURL is required and cannot be empty", i);
         return false;
     }
@@ -694,9 +697,8 @@ static bool validate_pool_json(const cJSON *pool_item, int i) {
         return false;
     }
 
-    cJSON *user = cJSON_GetObjectItem(pool_item, "stratumUser");
-    if (!user || !cJSON_IsString(user) || strlen(user->valuestring) == 0) {
-        ESP_LOGW(TAG, "Pool %d: stratumUser is required and cannot be empty", i);
+    if (!disabled && (!cJSON_IsString(user) || !pool_user_is_configured(user->valuestring))) {
+        ESP_LOGW(TAG, "Pool %d: configure your own Stratum user", i);
         return false;
     }
 
@@ -832,7 +834,7 @@ bool check_settings_and_update(const cJSON * const root, char **redirect_url, Gl
                 } else {
                     const size_t str_value_len = strlen(item->valuestring);
                     if ((str_value_len < setting->min) || (str_value_len > setting->max)) {
-                        ESP_LOGW(TAG, "Value '%s' for '%s' is out of length (%d-%d)", item->valuestring, setting->rest_name, setting->min, setting->max);
+                        ESP_LOGW(TAG, "Invalid length for '%s' (%d-%d)", setting->rest_name, setting->min, setting->max);
                         result = false;
                     }
                 }

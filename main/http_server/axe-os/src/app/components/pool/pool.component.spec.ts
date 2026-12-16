@@ -102,6 +102,38 @@ describe('PoolComponent', () => {
     expect(component.poolsArray.length).toBe(2);
   });
 
+  it('saves a primary alone and rejects partial fallback settings', () => {
+    const second = component.poolsArray.at(1);
+    second.patchValue({ stratumUser: '' });
+    expect(component.form.invalid).toBeTrue();
+    second.patchValue({ stratumURL: '' });
+    expect(component.form.valid).toBeTrue();
+    component.updateSystem();
+    expect(systemServiceSpy.updateSystem).toHaveBeenCalledTimes(1);
+    component.form.get('primaryPoolIndex')?.setValue(1);
+    expect(component.form.invalid).toBeTrue();
+  });
+
+  it('blocks factory users on either pool, including migrated worker names', () => {
+    for (const pool of component.poolsArray.controls) {
+      const user = pool.get('stratumUser')!;
+      for (const name of [
+        'bc1qnp980s5fpp8l94p5cvttmtdqy8rvrq74qly2yrfmzkdsntqzlc5qkc4rkq',
+        'bc1ps34xh754aryvrysgx3l6jrs74drfh2da58ptjfn6027zwsjcxfas5qvxac',
+        'replace-this-with-your-btc-address'
+      ]) {
+        user.setValue(name.toUpperCase() + '.worker');
+        expect(component.isAnyPoolUsingDefaultAddress()).toBeTrue();
+        component.updateSystem();
+      }
+      user.setValue('   ');
+      expect(component.form.invalid).toBeTrue();
+      user.setValue('account.worker');
+      expect(component.form.valid).toBeTrue();
+    }
+    expect(systemServiceSpy.updateSystem).not.toHaveBeenCalled();
+  });
+
   it('should save both modified pool details and changed pool indices when updateSystem is called', () => {
     // 1. Change primary pool index to 1 (which swaps secondary to 0)
     component.form.get('primaryPoolIndex')?.setValue(1);

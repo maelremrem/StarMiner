@@ -199,22 +199,20 @@ void app_main(void)
         // Continue anyway, as BAP is not critical for core functionality
     }
 
-    // While the device is still in setup mode (config AP up but no WiFi
-    // connection), expose the BLE provisioning service so the miner can be
-    // configured over Bluetooth. A short grace period avoids spinning up BLE on
-    // a normal boot that connects within a few seconds. setup_ble_start() is
-    // idempotent and only takes effect once the AP is actually enabled.
-    int setup_ble_grace_ms = 0;
+#ifdef CONFIG_ENABLE_BLE_SETUP
+    unsigned int setup_ticks = 0;
+#endif
     while (!GLOBAL_STATE.SYSTEM_MODULE.is_connected) {
-        if (GLOBAL_STATE.SYSTEM_MODULE.ap_enabled && setup_ble_grace_ms >= 5000) {
+#ifdef CONFIG_ENABLE_BLE_SETUP
+        if (++setup_ticks > 50 && GLOBAL_STATE.SYSTEM_MODULE.ap_enabled) {
             setup_ble_start(&GLOBAL_STATE);
         }
-        setup_ble_grace_ms += 100;
-        vTaskDelay(100 / portTICK_PERIOD_MS);
+#endif
+        vTaskDelay(pdMS_TO_TICKS(100));
     }
-
-    // Connected to WiFi: tear down the setup BLE service to free the radio.
+#ifdef CONFIG_ENABLE_BLE_SETUP
     setup_ble_stop();
+#endif
 
     if (nvs_config_get_bool(NVS_CONFIG_USE_NTP)) {
         ESP_LOGI(TAG, "Starting SNTP");
