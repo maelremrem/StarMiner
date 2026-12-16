@@ -1,3 +1,4 @@
+#include <string.h>
 #include <stdio.h>
 #include "esp_wifi.h"
 #include "esp_ota_ops.h"
@@ -294,6 +295,25 @@ cJSON* system_api_get_full_json(GlobalState *g) {
     cJSON *root = cJSON_CreateObject();
     if (root == NULL) return NULL;
 
+    cJSON *tune = cJSON_AddObjectToObject(root, "autoTune");
+    if (tune) {
+        AtState s = POWER_AUTOTUNE_status();
+        cJSON_AddBoolToObject(tune, "supported", g->DEVICE_CONFIG.family.id == GAMMA_V2 &&
+            g->DEVICE_CONFIG.TPS546 && g->DEVICE_CONFIG.board_version &&
+            strcmp(g->DEVICE_CONFIG.board_version, "601a") == 0);
+        const char *profiles[] = {"off", "eco", "balanced", "performance"};
+        const char *phases[] = {"idle", "testing", "stable", "rollback", "halted"};
+        cJSON_AddStringToObject(tune, "profile", profiles[s.profile]);
+        cJSON_AddStringToObject(tune, "phase", phases[s.phase]);
+        cJSON_AddStringToObject(tune, "reason", s.reason ? s.reason : "Manual settings");
+        cJSON_AddBoolToObject(tune, "busy", POWER_AUTOTUNE_busy());
+        cJSON_AddNumberToObject(tune, "frequency", s.point.mhz);
+        cJSON_AddNumberToObject(tune, "voltage", s.point.mv);
+        cJSON_AddNumberToObject(tune, "stableFrequency", s.has_stable ? s.stable.mhz : 0);
+        cJSON_AddNumberToObject(tune, "stableVoltage", s.has_stable ? s.stable.mv : 0);
+        cJSON_AddNumberToObject(tune, "seconds", s.seconds);
+        cJSON_AddNumberToObject(tune, "window", AT_WINDOW);
+    }
     system_api_add_telemetry(root, g);
     system_api_add_config(root, g);
     system_api_add_hashrate_monitor(root, g);

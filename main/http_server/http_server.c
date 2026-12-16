@@ -624,6 +624,28 @@ bool check_settings_and_update(const cJSON * const root, char **redirect_url)
     bool hostname_changed = false;
 
     // Check for hostname change first
+    cJSON *tune = cJSON_GetObjectItemCaseSensitive(root, "autoTune");
+    if (tune) {
+        AtProfile profile = AT_OFF;
+        bool valid = cJSON_IsString(tune) && cJSON_GetArraySize(root) == 1;
+        if (valid) {
+            if (strcmp(tune->valuestring, "eco") == 0) profile = AT_ECO;
+            else if (strcmp(tune->valuestring, "balanced") == 0) profile = AT_BALANCED;
+            else if (strcmp(tune->valuestring, "performance") == 0) profile = AT_PERFORMANCE;
+            else if (strcmp(tune->valuestring, "off") != 0) valid = false;
+        }
+        cJSON_Delete(root);
+        if (!valid) return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid AutoTune command");
+        if (!POWER_AUTOTUNE_request(profile)) {
+            return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "AutoTune busy; stop first");
+        }
+        return httpd_resp_send_chunk(req, NULL, 0);
+    }
+    if (POWER_AUTOTUNE_busy()) {
+        cJSON_Delete(root);
+        return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Stop AutoTune before changing settings");
+    }
+
     cJSON *hostname_item = cJSON_GetObjectItem(root, "hostname");
     if (hostname_item && cJSON_IsString(hostname_item)) {
         old_hostname = nvs_config_get_string(NVS_CONFIG_HOSTNAME);

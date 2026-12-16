@@ -1,6 +1,12 @@
 #ifndef POWER_MANAGEMENT_TASK_H_
 #define POWER_MANAGEMENT_TASK_H_
 
+#include "autotune.h"
+
+bool POWER_AUTOTUNE_request(AtProfile profile);
+AtState POWER_AUTOTUNE_status(void);
+bool POWER_AUTOTUNE_busy(void);
+
 typedef struct
 {
     float fan_perc;
