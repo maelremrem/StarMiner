@@ -13,6 +13,7 @@
 #include "driver/uart.h"
 #include "esp_timer.h"
 #include <string.h>
+#include <stdio.h>
 
 #define POLL_RATE 100
 #define MAX_TEMP 90.0
@@ -58,6 +59,23 @@ static void mining_stop(GlobalState * GLOBAL_STATE)
     vTaskDelay(100 / portTICK_PERIOD_MS);
 
     ESP_LOGI(TAG, "Mining stopped");
+}
+
+static void mining_emergency_stop(GlobalState *g)
+{
+    g->ASIC_initalized = false;
+    asic_hold_reset_low();
+    if (VCORE_set_voltage(g, 0.0f) != ESP_OK) {
+        g->SYSTEM_MODULE.hardware_fault = true;
+        snprintf(g->SYSTEM_MODULE.hardware_fault_msg, sizeof(g->SYSTEM_MODULE.hardware_fault_msg),
+                 "AutoTune: failed to disable VCORE");
+        ESP_LOGE(TAG, "Emergency power-off failed; disconnect power");
+    }
+    g->POWER_MANAGEMENT_MODULE.frequency_value = 50;
+    g->POWER_MANAGEMENT_MODULE.actual_frequency = 50;
+    g->POWER_MANAGEMENT_MODULE.expected_hashrate = 0;
+    vTaskDelay(pdMS_TO_TICKS(500));
+    uart_flush(UART_NUM_1);
 }
 
 static uint8_t mining_start(GlobalState * GLOBAL_STATE)
@@ -193,9 +211,10 @@ static AtSample at_read(GlobalState *g, int64_t now)
         pthread_mutex_unlock(&hm->lock);
         sample.hash = total.hashrate;
         sample.error = total.hashrate > 0 ? errors.hashrate / total.hashrate * 100 : NAN;
+        uint64_t stamp = (uint64_t)now;
         sample.fresh = total.time_us > 0 && errors.time_us > 0 &&
-            now >= total.time_us && now >= errors.time_us &&
-            now - total.time_us < 5000000 && now - errors.time_us < 5000000;
+            stamp >= total.time_us && stamp >= errors.time_us &&
+            stamp - total.time_us < 5000000 && stamp - errors.time_us < 5000000;
     }
     return sample;
 }
@@ -326,6 +345,10 @@ void POWER_MANAGEMENT_task(void * pvParameters)
             VCORE_check_fault(GLOBAL_STATE);
             vTaskDelay(POLL_RATE / portTICK_PERIOD_MS);
             continue;
+        }
+        if (at_state.phase == AT_HALTED && !is_paused) {
+            mining_emergency_stop(GLOBAL_STATE);
+            is_paused = true;
         }
         // User pause, hardware fault, or all pools unreachable
         bool wants_stop = sys_module->mining_paused || sys_module->hardware_fault || sys_module->pools_unavailable;
