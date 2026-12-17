@@ -1,5 +1,6 @@
 #include "ota_trust.h"
 #include "operations.h"
+#include "display.h"
 #include "http_server.h"
 #include "nvs.h"
 #include "esp_timer.h"
@@ -21,6 +22,7 @@ static OpsSettings settings = {.start=1320,.end=420,.cap=27,.efficient=1};
 static AtPoint saved[4];
 static atomic_int recall;
 static atomic_bool synced, night;
+static atomic_uint oled_brightness = 50;
 static CandidateStatus candidates;
 
 void ops_candidate(int height, double difficulty)
@@ -64,6 +66,11 @@ OpsSettings ops_get(void)
     return copy;
 }
 
+uint16_t ops_brightness(void)
+{
+    return (uint16_t)atomic_load(&oled_brightness);
+}
+
 static bool persist(const char *name, const void *value, size_t size)
 {
     nvs_handle_t h;
@@ -84,6 +91,11 @@ void ops_init(void)
         err=nvs_get_blob(h,"settings1",&tmp,&n);
         if(err==ESP_OK && n==sizeof(tmp) && valid(tmp)) settings=tmp;
         else if(err!=ESP_ERR_NVS_NOT_FOUND) unavailable=true;
+        uint16_t brightness;
+        n=sizeof(brightness);
+        if(nvs_get_blob(h,"oledbright",&brightness,&n)==ESP_OK &&
+           n==sizeof(brightness) && brightness>=10 && brightness<=100)
+            atomic_store(&oled_brightness,brightness);
         n=sizeof(saved);
         if(nvs_get_blob(h,"stable1",saved,&n)!=ESP_OK || n!=sizeof(saved)) memset(saved,0,sizeof(saved));
         nvs_close(h);
@@ -239,6 +251,18 @@ void ops_tick(GlobalState *g)
 static esp_err_t write_ops(httpd_req_t *req,GlobalState *g,cJSON *root)
 {
     if(!cJSON_IsObject(root) || !root->child) goto invalid;
+    cJSON *brightness=cJSON_GetObjectItemCaseSensitive(root,"oledBrightness");
+    if(brightness){
+        if(root->child->next || !cJSON_IsNumber(brightness) ||
+            brightness->valueint!=brightness->valuedouble || brightness->valueint<10 ||
+            brightness->valueint>100 || !display_brightness_supported()) goto invalid;
+        uint16_t value=brightness->valueint;
+        if(value!=ops_brightness()){
+            if(!persist("oledbright",&value,sizeof(value))) return httpd_resp_send_500(req);
+            atomic_store(&oled_brightness,value);
+        }
+        return httpd_resp_sendstr(req,"{}");
+    }
     cJSON *load=cJSON_GetObjectItemCaseSensitive(root,"recall");
     if(load){
         if(root->child->next || !cJSON_IsNumber(load) || load->valueint<1 || load->valueint>3 ||
@@ -298,6 +322,8 @@ esp_err_t ops_http(httpd_req_t *req)
 #define ADD(k,max) cJSON_AddNumberToObject(cfg,#k,s.k);
     LIST(ADD)
 #undef ADD
+    cJSON_AddNumberToObject(root,"oledBrightness",ops_brightness());
+    cJSON_AddBoolToObject(root,"oledBrightnessSupported",display_brightness_supported());
     cJSON_AddBoolToObject(root,"quietActive",night);
     cJSON_AddBoolToObject(root,"clockReady",synced);
     cJSON_AddBoolToObject(root,"signedUpdates",ota_trust_enabled());

@@ -21,7 +21,7 @@ import { SystemInfo as ISystemInfo, SystemStatistics as ISystemStatistics } from
 import { Title } from '@angular/platform-browser';
 import { AppChartComponent } from '../chart/app-chart.component';
 import { SelectOption } from 'src/app/models/select-option.model';
-import { CHART_LABELS, ChartMetric, ChartUnitGroups, CHART_LABEL_TO_METRIC } from 'src/models/chart-labels';
+import { CHART_LABELS, ChartMetric, ChartUnitGroups, CHART_LABEL_TO_METRIC, TEMPERATURE_CHART_COLORS } from 'src/models/chart-labels';
 import { LocalStorageService } from 'src/app/local-storage.service';
 import { GridStack, GridItemHTMLElement } from 'gridstack';
 import { DashboardEditService, WidgetDef } from 'src/app/services/dashboard-edit.service';
@@ -605,9 +605,9 @@ export class HomeComponent implements OnInit, OnDestroy {
     const fillIndex = fill ? entries.findIndex(entry => !entry.hidden) : -1;
 
     return entries.map(({ labelKey, label, index, hidden }) => {
-      const borderColor = (index === 0 || isScatter)
+      const borderColor = TEMPERATURE_CHART_COLORS[labelKey] ?? ((index === 0 || isScatter)
         ? baseColor
-        : `color-mix(in srgb, ${baseColor} ${100 - index * 15}%, ${mixColor} ${index * 15}%)`;
+        : `color-mix(in srgb, ${baseColor} ${100 - index * 15}%, ${mixColor} ${index * 15}%)`);
       const backgroundColor = `color-mix(in srgb, ${borderColor}, transparent 81%)`;
 
       return {
@@ -619,6 +619,7 @@ export class HomeComponent implements OnInit, OnDestroy {
         borderColor,
         pointBackgroundColor: borderColor,
         pointBorderColor: borderColor,
+        borderDash: labelKey === 'vrTemp' ? [5, 3] : [],
         tension: 0,
         showLine,
         pointRadius,

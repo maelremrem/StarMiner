@@ -47,6 +47,9 @@
       <p>{{t('Operating preferences only. Wallet, lock, network and secrets are excluded.','Préférences de pilotage uniquement. Wallet, verrou, réseau et secrets exclus.')}}</p>
       <button class="btn" (click)="backup()">{{t('Export','Exporter')}}</button>
       <button class="btn" (click)="file.click()">{{t('Import','Importer')}}</button><input hidden type="file" #file accept=".json" (change)="restore(file)">
+      <h3>{{t('Diagnostics','Diagnostic')}}</h3>
+      <p>{{t('Export hardware measurements and AutoTune status. No wallet, pool or network credentials.','Exporte les mesures matérielles et l’état AutoTune, sans wallet, pool ni identifiants réseau.')}}</p>
+      <button class="btn" (click)="exportDiagnostic()">{{t('Export diagnostics','Exporter le diagnostic')}}</button>
       <p>OTA · {{ops.signedUpdates?t('Signature required','Signature obligatoire'):t('No public key provisioned','Aucune clé publique configurée')}}</p>
     </section>
   </div>
@@ -71,7 +74,7 @@
           <p>{{graph.low|number:'1.1-2'}} – {{graph.high|number:'1.1-2'}} {{units[metric]}}</p>
           <svg viewBox="0 0 700 152" role="img" [attr.aria-label]="units[metric]" preserveAspectRatio="none">
             <path d="M0 4H700M0 76H700M0 148H700" stroke="currentColor" opacity=".15"/>
-            <path [attr.d]="graph.line" stroke="currentColor" stroke-width="2" fill="none" vector-effect="non-scaling-stroke"/>
+            <path [attr.d]="graph.line" [attr.stroke]="historyColor" stroke-width="2" fill="none" vector-effect="non-scaling-stroke"/>
           </svg>
           <div class="flex justify-between"><small>{{graph.start*1000|date:'dd/MM HH:mm'}}</small><small>{{graph.end*1000|date:'dd/MM HH:mm'}}</small></div>
         }

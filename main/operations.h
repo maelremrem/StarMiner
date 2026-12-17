@@ -11,6 +11,7 @@ void ops_candidate(int height, double difficulty);
 CandidateStatus ops_candidates(void);
 void ops_init(void);
 OpsSettings ops_get(void);
+uint16_t ops_brightness(void);
 void ops_clock_ready(void);
 bool ops_quiet(void);
 void ops_prompt(uint32_t token);

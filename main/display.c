@@ -11,6 +11,8 @@
 #include "display_driver.h"
 #include "display_oled.h"
 #include "display_st7789.h"
+#include "operations.h"
+#include "esp_timer.h"
 
 static const char * TAG = "display";
 static const char * LVGL_TAG = "lvgl";
@@ -18,6 +20,10 @@ static const char * LVGL_TAG = "lvgl";
 static const DisplayDriver * active_driver = NULL;
 static esp_lcd_panel_handle_t active_panel = NULL;
 static bool display_state_on = false;
+static esp_lcd_panel_io_handle_t brightness_io;
+static Display active_display = NONE;
+static uint16_t applied_brightness;
+static int64_t brightness_retry;
 
 static void my_log_cb(lv_log_level_t level, const char * buf)
 {
@@ -147,11 +153,43 @@ esp_err_t display_init(GlobalState * GLOBAL_STATE)
         lvgl_port_unlock();
     }
 
+    brightness_io = io_handle;
+    active_display = GLOBAL_STATE->DISPLAY_CONFIG.display;
     ESP_RETURN_ON_ERROR(display_on(true), TAG, "Display on failed");
     GLOBAL_STATE->SYSTEM_MODULE.is_screen_active = true;
 
     ESP_LOGI(TAG, "Display init success!");
     return ESP_OK;
+}
+
+bool display_brightness_supported(void)
+{
+    return brightness_io != NULL && (active_display == SSD1306 || active_display == SSD1309 || active_display == SH1107);
+}
+
+static void display_apply_brightness(void)
+{
+    if (!display_brightness_supported()) return;
+    uint16_t requested = ops_brightness();
+    if (ops_challenge() && requested < 50) requested = 50;
+    int64_t now = esp_timer_get_time();
+    if (requested == applied_brightness || now < brightness_retry) return;
+
+    uint8_t contrast = (uint8_t)((requested * 255U + 50U) / 100U);
+    esp_err_t err;
+    if (active_display == SH1107) {
+        const uint8_t cmd[] = {0x81, contrast};
+        err = esp_lcd_panel_io_tx_param(brightness_io, 0x00, cmd, sizeof(cmd));
+    } else {
+        err = esp_lcd_panel_io_tx_param(brightness_io, 0x81, &contrast, sizeof(contrast));
+    }
+    if (err == ESP_OK) {
+        applied_brightness = requested;
+        brightness_retry = 0;
+    } else {
+        brightness_retry = now + 5000000;
+        ESP_LOGW(TAG, "OLED contrast update failed: %s", esp_err_to_name(err));
+    }
 }
 
 esp_err_t display_on(bool enable)
@@ -160,11 +198,13 @@ esp_err_t display_on(bool enable)
         if (enable && !display_state_on) {
             ESP_RETURN_ON_ERROR(active_driver->set_power(true, active_panel), TAG, "Driver set power on failed");
             display_state_on = true;
+            applied_brightness = 0;
         } else if (!enable && display_state_on) {
             ESP_RETURN_ON_ERROR(active_driver->set_power(false, active_panel), TAG, "Driver set power off failed");
             display_state_on = false;
         }
     }
+    if (enable && display_state_on) display_apply_brightness();
     return ESP_OK;
 }
 

@@ -5,12 +5,14 @@ import { FormsModule } from '@angular/forms';
 import { firstValueFrom, timeout } from 'rxjs';
 import { SystemInfo } from '../../generated/models';
 import { getHttpErrorMessage } from '../../utils/error-handler';
+import { TEMPERATURE_CHART_COLORS } from 'src/models/chart-labels';
 
 type Config = Record<string, number>;
 interface Point { mhz:number; mv:number }
 interface Ops {
   settings:Config; signedUpdates:boolean; clockReady:boolean; storageError:boolean;
   quietActive:boolean; saved:Point[]; confirmation:number;
+  oledBrightness?:number; oledBrightnessSupported?:boolean;
   journal:(Point & {event:string;second:number;jth:number})[];
 }
 interface HistoryData {
@@ -96,12 +98,41 @@ export class OperationsComponent implements OnInit, OnDestroy {
     const d=Number(this.info?.networkDifficulty),h=Number(this.info?.hashRate_1h);
     return d>0 && h>0 ? -100*Math.expm1(-h*1e9*365*86400/(d*2**32)):null;
   }
+  diagnosticSnapshot(){
+    if(!this.ops || !this.info)return null;
+    const i=this.info, o=this.ops, at=i.autoTune;
+    return {
+      format:'starminer-diagnostic-v1',
+      device:{firmware:i.version,axeOS:i.axeOSVersion,board:i.boardVersion,asic:i.ASICModel,display:i.display,nominalVoltage:i.nominalVoltage},
+      measurements:{
+        uptimeSeconds:i.uptimeSeconds,hashRate:i.hashRate,hashRate_1h:i.hashRate_1h,expectedHashrate:i.expectedHashrate,
+        power:i.power,voltage:i.voltage,current:i.current,coreVoltage:i.coreVoltageActual,
+        frequency:i.actualFrequency,asicTemp:i.temp,asicTemp2:i.temp2,vrTemp:i.vrTemp,
+        fanrpm:i.fanrpm,fan2rpm:i.fan2rpm,fanspeed:i.fanspeed,errorPercentage:i.errorPercentage,
+        sharesAccepted:i.sharesAccepted,sharesRejected:i.sharesRejected,miningPaused:i.miningPaused,overheat:i.overheat_mode
+      },
+      autoTune:at?{
+        profile:at.profile,phase:at.phase,busy:at.busy,frequency:at.frequency,voltage:at.voltage,
+        stableFrequency:at.stableFrequency,stableVoltage:at.stableVoltage,bestJth:at.bestJth
+      }:undefined,
+      controls:{quietActive:o.quietActive,storageError:o.storageError,signedUpdates:o.signedUpdates,
+        oledBrightness:o.oledBrightness, oledBrightnessSupported:o.oledBrightnessSupported}
+    };
+  }
+  exportDiagnostic(){
+    const snapshot=this.diagnosticSnapshot();
+    if(snapshot)this.download('starminer-diagnostic.json',snapshot);
+  }
+  private download(filename:string,data:unknown){
+    const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');a.download=filename;a.href=url;
+    a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
   backup(){
     if(!this.ops)return;
     const settings=Object.fromEntries(Object.keys(range).map(k=>[k,this.ops!.settings[k]]));
-    const blob=new Blob([JSON.stringify({format:'starminer-ops-v1',settings},null,2)],{type:'application/json'});
-    const a=document.createElement('a');a.download='starminer-settings.json';a.href=URL.createObjectURL(blob);
-    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    this.download('starminer-settings.json',{format:'starminer-ops-v1',settings});
   }
   async restore(input:HTMLInputElement){
     const file=input.files?.[0];input.value='';if(!file)return;
@@ -128,6 +159,10 @@ export class OperationsComponent implements OnInit, OnDestroy {
       if(!Array.isArray(data.points)||!Array.isArray(data.events)||data.points.length>1000)throw Error();
       if(days===this.days){this.history=data;localStorage.setItem('axe-history',url.origin);}
     }catch{this.historyError=this.t('Check the bridge URL and permitted origin','Vérifie l’adresse du service et l’origine autorisée');}
+  }
+  get historyColor(){
+    return (this.metric===4 ? TEMPERATURE_CHART_COLORS.vrTemp :
+      this.metric===3 ? TEMPERATURE_CHART_COLORS.asicTemp : undefined) ?? 'currentColor';
   }
   get plot(){
     const rows=this.history?.points||[];

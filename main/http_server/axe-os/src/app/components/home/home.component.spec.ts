@@ -249,6 +249,19 @@ describe('HomeComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('keeps VR temperature red and distinct on either chart axis', () => {
+    component['latestInfo'] = { ...mockSystemInfo, vrTemp: 62, temp: 54, temp2: 52 };
+    for (const [axis, control] of [['y', 'chartY1Unit'], ['y2', 'chartY2Unit']] as const) {
+      component.form.get(control)?.setValue('temperature', { emitEvent: false });
+      const series = component['createChartDatasets'](axis);
+      const vr = series.find(s => s.label === 'VR Temp');
+      expect(vr.borderColor).toBe('#ef4444');
+      expect(vr.borderDash).toEqual([5, 3]);
+      expect(series.find(s => s.label === 'ASIC Temp').borderColor).toBe('#f59e0b');
+      expect(series.find(s => s.label === 'ASIC Temp 2').borderColor).toBe('#0ea5e9');
+    }
+  });
+
   it('uses the device presets for frequency messages', () => {
     const info = { ...mockSystemInfo, frequency: 100 };
     const error = { duration: 0, startTime: null };

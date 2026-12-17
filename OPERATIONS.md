@@ -11,6 +11,10 @@ The firmware works without an external service. **Operations** in AxeOS is calle
 5. The price field starts at an illustrative EUR 0.20/kWh. Projections use current estimated device power over 24 hours and 30 days. Annual solo odds assume constant network difficulty and the last hour's average rate. Neither includes future network changes or pool acceptance. Check energy use with a wall meter.
 6. Export and import cover operating preferences only. The import stages values for review before saving. It excludes network credentials, pool accounts, the physical lock, device-specific saved tuning points and manual electrical settings. Price, language and the history URL stay in the browser.
 
+The Settings page includes a separate OLED brightness control (10–100%, default 50%) for SSD1306, SSD1309 and SH1107. Brightness changes the controller contrast, not the ASIC power settings. Save applies the preference on the next display refresh while awake and retains it across reboots. Sleep behavior is unchanged; during a physical confirmation the contrast is raised to at least 50%. LCD and virtual displays do not expose this control. The Operations settings backup does not include brightness.
+
+The temperature graphs use amber for ASIC, blue for ASIC 2 and red for VR temperature; the VR curve is dashed on the dashboard. Operations can also export a local JSON diagnostic snapshot of hardware measurements, firmware version and AutoTune state without the wallet, pool, network identifiers, confirmation code or raw logs. Review the file before sharing.
+
 Enable the pool lock only with a working OLED and BOOT button. For changes to the lock or locked pool settings, compare the code returned for **your request** with the OLED, hold BOOT for two seconds and retry the identical request within 45 seconds. One approval covers one request. Ignore unsolicited prompts. Locked pool changes over BLE setup are rejected. This is a physical check for pool edits. Other management endpoints remain network-accessible. It cannot protect against reflashing or a compromised firmware image.
 
 ## Optional service

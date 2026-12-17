@@ -6,6 +6,7 @@ import { Observable, Subject, timer, of } from 'rxjs';
 import { catchError, exhaustMap, takeUntil, timeout } from 'rxjs/operators';
 import { EditComponent } from '../edit/edit.component';
 import { HttpClient } from '@angular/common/http';
+import { OledBrightnessComponent } from './oled-brightness.component';
 
 interface AutoTuneStatus {
   supported: boolean;
@@ -24,7 +25,7 @@ interface AutoTuneStatus {
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [AsyncPipe, NgIf, EditComponent],
+  imports: [AsyncPipe, NgIf, EditComponent, OledBrightnessComponent],
   templateUrl: './settings.component.html',
 })
 export class SettingsComponent implements AfterViewInit, OnInit, OnDestroy {
