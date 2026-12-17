@@ -16,6 +16,11 @@ jobs:
       run: |
         gcc -std=c11 -Wall -Wextra -Werror -Imain/tasks tests/autotune_test.c -lm -o /tmp/autotune-test
         /tmp/autotune-test
+    - name: Test integrations and signature tooling
+      run: |
+        python3 -m unittest discover -s integrations/bridge
+        python3 -m pip install 'cryptography>=44,<51'
+        python3 tools/test_ota_signature.py
     - name: Setup Node.js
       uses: actions/setup-node@v6
       with:

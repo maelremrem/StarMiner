@@ -1,3 +1,4 @@
+#include "ota_trust.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/param.h>
@@ -16,7 +17,7 @@ static const char *TAG = "firmware_checksum";
 static char cached_sha256_hex[SHA256_LEN * 2 + 1] = {0};
 static uint32_t cached_image_len = 0;
 
-static esp_err_t compute_app_sha256(const esp_partition_t *partition, uint8_t digest[SHA256_LEN], uint32_t *image_len)
+static esp_err_t compute_app_sha256(const esp_partition_t *partition, uint8_t digest[SHA256_LEN], uint32_t *image_len, bool include_signature)
 {
     esp_partition_pos_t part_pos = {
         .offset = partition->address,
@@ -28,6 +29,10 @@ static esp_err_t compute_app_sha256(const esp_partition_t *partition, uint8_t di
         return err;
     }
 
+    if (include_signature && ota_trust_enabled()) {
+        if (metadata.image_len > partition->size - 64) return ESP_ERR_INVALID_SIZE;
+        metadata.image_len += 64;
+    }
     uint8_t *buf = malloc(HASH_CHUNK_SIZE);
     if (!buf) {
         return ESP_ERR_NO_MEM;
@@ -64,7 +69,7 @@ static esp_err_t compute_app_sha256(const esp_partition_t *partition, uint8_t di
 esp_err_t firmware_checksum_partition(const esp_partition_t *partition, char hex[65], uint32_t *image_len)
 {
     uint8_t digest[SHA256_LEN];
-    esp_err_t err = compute_app_sha256(partition, digest, image_len);
+    esp_err_t err = compute_app_sha256(partition, digest, image_len, true);
     if (err != ESP_OK) return err;
     for (int i = 0; i < SHA256_LEN; i++) {
         snprintf(&hex[i * 2], 3, "%02x", digest[i]);
@@ -96,4 +101,36 @@ esp_err_t firmware_checksum_get_running(const char **sha256_hex, uint32_t *image
         *image_len = cached_image_len;
     }
     return ESP_OK;
+}
+
+bool ota_trust_enabled(void)
+{
+    return sizeof(OTA_PUBLIC_HEX)>1;
+}
+
+bool ota_trust_check(const esp_partition_t *partition, size_t received)
+{
+    if (!ota_trust_enabled()) return true;
+    if (!partition || sizeof(OTA_PUBLIC_HEX)!=131) return false;
+    uint8_t public_key[65], sig[64], digest[SHA256_LEN];
+    const char *pin=OTA_PUBLIC_HEX;
+    for(size_t i=0;i<sizeof(public_key);i++) {
+        if(sscanf(pin+2*i,"%2hhx",&public_key[i])!=1) return false;
+    }
+    uint32_t len=0;
+    if (compute_app_sha256(partition,digest,&len,false)!=ESP_OK ||
+        len>partition->size-sizeof(sig) || (received && received!=len+sizeof(sig)) ||
+        esp_partition_read(partition,len,sig,sizeof(sig))!=ESP_OK) return false;
+    psa_key_attributes_t a=PSA_KEY_ATTRIBUTES_INIT;
+    psa_set_key_type(&a,PSA_KEY_TYPE_ECC_PUBLIC_KEY(PSA_ECC_FAMILY_SECP_R1));
+    psa_set_key_usage_flags(&a,PSA_KEY_USAGE_VERIFY_HASH);
+    psa_set_key_algorithm(&a,PSA_ALG_ECDSA(PSA_ALG_SHA_256));
+    psa_set_key_bits(&a,256);
+    psa_key_id_t key=0;
+    psa_status_t status=psa_import_key(&a,public_key,sizeof(public_key),&key);
+    psa_reset_key_attributes(&a);
+    if(status!=PSA_SUCCESS) return false;
+    status=psa_verify_hash(key,PSA_ALG_ECDSA(PSA_ALG_SHA_256),digest,sizeof(digest),sig,sizeof(sig));
+    psa_destroy_key(key);
+    return status==PSA_SUCCESS;
 }

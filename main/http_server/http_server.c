@@ -1,3 +1,4 @@
+#include "ota_trust.h"
 #include "pool_user.h"
 #include <pthread.h>
 #include <fcntl.h>
@@ -447,6 +448,8 @@ static esp_err_t rest_api_wrapper(httpd_req_t * req)
         return ESP_OK;
     }
 
+    if (ota_trust_enabled() && req->method==HTTP_POST && !strncmp(req->uri,"/api/system/OTAWWW",18))
+        return HTTP_send_json_error(req,"403 Forbidden","Unsigned web assets disabled.");
     // HTTP handlers run serially, but a pull continues in its own task.
     if (req->method == HTTP_POST && ota_pull_active()) {
         return HTTP_send_json_error(req, "409 Conflict", "A firmware update is in progress.");
@@ -622,7 +625,7 @@ static esp_err_t serve_embedded_file(httpd_req_t * req)
 static esp_err_t web_ui_get_handler(httpd_req_t * req)
 {
     GlobalState *GLOBAL_STATE = (GlobalState *)httpd_get_global_user_ctx(req->handle);
-    bool use_custom = nvs_config_get_bool(NVS_CONFIG_USE_CUSTOM_WWW) && GLOBAL_STATE->filesystem_is_available;
+    bool use_custom = !ota_trust_enabled() && nvs_config_get_bool(NVS_CONFIG_USE_CUSTOM_WWW) && GLOBAL_STATE->filesystem_is_available;
     return use_custom ? serve_spiffs_file(req) : serve_embedded_file(req);
 }
 
@@ -1467,6 +1470,7 @@ static esp_err_t POST_system_boot(httpd_req_t *req)
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "No valid firmware found on partition");
     }
 
+    if (!ota_trust_check(p,0)) { cJSON_Delete(root); return HTTP_send_json_error(req,"403 Forbidden","Image signature rejected."); }
     esp_err_t err = esp_ota_set_boot_partition(p);
     cJSON_Delete(root);
 
@@ -1785,7 +1789,11 @@ esp_err_t POST_OTA_update(httpd_req_t * req)
     int remaining = req->content_len;
 
     const esp_partition_t * ota_partition = esp_ota_get_next_update_partition(NULL);
-    ESP_ERROR_CHECK(esp_ota_begin(ota_partition, OTA_SIZE_UNKNOWN, &ota_handle));
+    if (!ota_partition || req->content_len>ota_partition->size ||
+        esp_ota_begin(ota_partition, OTA_SIZE_UNKNOWN, &ota_handle)!=ESP_OK) {
+        GLOBAL_STATE->SYSTEM_MODULE.is_firmware_update=false;
+        return HTTP_send_json_error(req,"409 Conflict","OTA partition unavailable.");
+    }
 
     int chunks = 0;
     while (remaining > 0) {
@@ -1797,6 +1805,8 @@ esp_err_t POST_OTA_update(httpd_req_t * req)
 
             // Serious Error: Abort OTA
         } else if (recv_len <= 0) {
+            esp_ota_abort(ota_handle);
+            GLOBAL_STATE->SYSTEM_MODULE.is_firmware_update=false;
             snprintf(GLOBAL_STATE->SYSTEM_MODULE.firmware_update_status, 20, "Protocol Error");
             HTTP_send_json_error(req, "500 Internal Server Error", "Protocol Error");
             return ESP_FAIL;
@@ -1805,6 +1815,7 @@ esp_err_t POST_OTA_update(httpd_req_t * req)
         // Successful Upload: Flash firmware chunk
         if (esp_ota_write(ota_handle, (const void *) buf, recv_len) != ESP_OK) {
             esp_ota_abort(ota_handle);
+            GLOBAL_STATE->SYSTEM_MODULE.is_firmware_update=false;
             snprintf(GLOBAL_STATE->SYSTEM_MODULE.firmware_update_status, 20, "Write Error");
             HTTP_send_json_error(req, "500 Internal Server Error", "Write Error");
             return ESP_FAIL;
@@ -1823,7 +1834,9 @@ esp_err_t POST_OTA_update(httpd_req_t * req)
     }
 
     // Validate and switch to new OTA image and reboot
-    if (esp_ota_end(ota_handle) != ESP_OK || esp_ota_set_boot_partition(ota_partition) != ESP_OK) {
+    if (esp_ota_end(ota_handle) != ESP_OK ||
+        !ota_trust_check(ota_partition,req->content_len) || esp_ota_set_boot_partition(ota_partition) != ESP_OK) {
+        GLOBAL_STATE->SYSTEM_MODULE.is_firmware_update=false;
         snprintf(GLOBAL_STATE->SYSTEM_MODULE.firmware_update_status, 20, "Validation Error");
         HTTP_send_json_error(req, "500 Internal Server Error", "Validation / Activation Error");
         return ESP_OK;

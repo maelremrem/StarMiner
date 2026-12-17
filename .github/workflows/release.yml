@@ -64,9 +64,16 @@ jobs:
           target: esp32s3
           command: GITHUB_ACTIONS="true" idf.py build && python tools/test_ca_bundle.py --build-dir build
           path: '.'
-      - name: Check image and package checksum
+      - name: Check image
         run: |
           python3 tools/check_ota_image.py "$TAG"
+          python3 -m pip install 'cryptography>=44,<51'
+      - name: Sign release when a public key is provisioned
+        env:
+          OTA_SIGNING_KEY: ${{ secrets.OTA_SIGNING_KEY }}
+        run: python3 tools/sign_ota.py sign build/esp-miner.bin
+      - name: Package checksum
+        run: |
           cd build
           sha256sum esp-miner.bin > esp-miner.bin.sha256
           cat esp-miner.bin.sha256 >> "$GITHUB_STEP_SUMMARY"

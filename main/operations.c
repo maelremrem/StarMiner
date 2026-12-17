@@ -1,3 +1,4 @@
+#include "ota_trust.h"
 #include "operations.h"
 #include "http_server.h"
 #include "nvs.h"
@@ -265,6 +266,7 @@ esp_err_t ops_http(httpd_req_t *req)
 #undef ADD
     cJSON_AddBoolToObject(root,"quietActive",night);
     cJSON_AddBoolToObject(root,"clockReady",synced);
+    cJSON_AddBoolToObject(root,"signedUpdates",ota_trust_enabled());
     cJSON_AddNumberToObject(root,"bootId",boot_id);
     cJSON_AddNumberToObject(root,"confirmation",ops_challenge());
     cJSON_AddBoolToObject(root,"storageError",unavailable);
