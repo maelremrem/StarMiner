@@ -16,6 +16,11 @@ jobs:
       run: |
         gcc -std=c11 -Wall -Wextra -Werror -Imain/tasks tests/autotune_test.c -lm -o /tmp/autotune-test
         /tmp/autotune-test
+    - name: Test integrations and signature tooling
+      run: |
+        python3 -m unittest discover -s integrations/bridge
+        python3 -m pip install 'cryptography>=44,<51'
+        python3 tools/test_ota_signature.py
     - name: Setup Node.js
       uses: actions/setup-node@v6
       with:
@@ -52,3 +57,18 @@ jobs:
         name: esp-miner.bin
         path: ./build/esp-miner.bin
 
+
+  mqtt-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@v6
+    - name: Test discovery and delivery with a local MQTT broker
+      run: |
+        python3 -m pip install paho-mqtt==2.1.0
+        sudo apt-get update -qq
+        sudo apt-get install -y --no-install-recommends mosquitto
+        mosquitto -p 18885 &
+        broker=$!
+        trap 'kill "$broker"' EXIT
+        python3 integrations/bridge/mqtt_smoke.py

@@ -38,6 +38,9 @@ export const routes: Routes = [
         title: TITLE_PREFIX,
       },
       {
+        path: 'operations', loadComponent: () => import('./components/operations/operations.component').then(m=>m.OperationsComponent), title: 'AxeOS Operations'
+      },
+      {
         path: 'logs',
         component: LogsComponent,
         title: `${TITLE_PREFIX} Logs`,

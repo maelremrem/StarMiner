@@ -12,6 +12,7 @@
 #include "fan_controller_task.h"
 #include "statistics_task.h"
 #include "global_state.h"
+#include "operations.h"
 #include "system.h"
 #include "http_server.h"
 #include "ota_pull.h"
@@ -45,6 +46,7 @@ static void on_ntp_sync(struct timeval * tv)
     (void) tv;
     sv2_noise_set_clock_trusted(true);
     ota_clock_synced();
+    ops_clock_ready();
 }
 
 #define DEFAULT_GPIO_I2C_SDA CONFIG_GPIO_I2C_SDA
@@ -116,15 +118,7 @@ void app_main(void)
     // Check firmware version migration (resets useCustomWWW on update/downgrade)
     SYSTEM_check_firmware_migration();
 
-    // Confirm app validity for OTA rollback
-    const esp_partition_t *running = esp_ota_get_running_partition();
-    esp_ota_img_states_t ota_state;
-    if (esp_ota_get_state_partition(running, &ota_state) == ESP_OK) {
-        if (ota_state == ESP_OTA_IMG_PENDING_VERIFY) {
-            ESP_LOGI(TAG, "First boot after OTA update, confirming app validity");
-            esp_ota_mark_app_valid_cancel_rollback();
-        }
-    }
+    ops_init();
 
     // Ensure SSID is initialized before any screen/self-test uses it.
     GLOBAL_STATE.SYSTEM_MODULE.ssid = nvs_config_get_string(NVS_CONFIG_WIFI_SSID);
@@ -171,10 +165,12 @@ void app_main(void)
     
     if (system_init_ret == ESP_OK) {
         if (xTaskCreate(POWER_MANAGEMENT_task, "power management", 8192, (void *) &GLOBAL_STATE, 10, NULL) != pdPASS) {
+            system_init_ret=ESP_FAIL;
             ESP_LOGE(TAG, "Error creating power management task");
         }
         if (!GLOBAL_STATE.SELF_TEST_MODULE.is_active) {
             if (xTaskCreate(FAN_CONTROLLER_task, "fan_controller", 8192, (void *) &GLOBAL_STATE, 8, NULL) != pdPASS) {
+                system_init_ret=ESP_FAIL;
                 ESP_LOGE(TAG, "Error creating fan controller task");
             }
         }
@@ -188,7 +184,13 @@ void app_main(void)
 
     if (!GLOBAL_STATE.SELF_TEST_MODULE.is_active) {
         // start the API for AxeOS
-        start_rest_server(&GLOBAL_STATE);
+        esp_err_t web = start_rest_server(&GLOBAL_STATE);
+        if (web != ESP_OK || system_init_ret != ESP_OK ||
+            xTaskCreate(ops_boot_check,"ota_health",4096,&GLOBAL_STATE,3,NULL) != pdPASS) {
+            esp_ota_img_states_t state;
+            if (esp_ota_get_state_partition(esp_ota_get_running_partition(),&state)==ESP_OK &&
+                state==ESP_OTA_IMG_PENDING_VERIFY) esp_ota_mark_app_invalid_rollback_and_reboot();
+        }
     }
 
     // Pre-cache partition descriptions and space usage percentage

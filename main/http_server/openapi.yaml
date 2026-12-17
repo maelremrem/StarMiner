@@ -722,6 +722,18 @@ components:
           description: Active block signaling (e.g., BIP-110)
           items:
             type: string
+        bootId:
+          type: integer
+          format: int64
+        quietActive:
+          type: boolean
+        candidateCount:
+          type: integer
+          description: Local block candidates detected by mining since boot
+        candidateHeight:
+          type: integer
+        candidateDifficulty:
+          type: number
         blockFound:
           type: number
           description: Number of blocks found
@@ -777,6 +789,9 @@ components:
               description: Hashrate register value per ASIC
               items:
                 $ref: '#/components/schemas/HashrateMonitorAsic'
+        poolsUnavailable:
+          type: boolean
+          description: No configured pool is reachable
         miningPaused:
           type: boolean
           description: Whether mining is currently paused
@@ -942,6 +957,57 @@ components:
           type: integer
         window:
           type: integer
+        bestJth:
+          type: number
+        bestMhz:
+          type: integer
+        bestMv:
+          type: integer
+    OperationsConfig:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        quiet:
+          type: integer
+          minimum: 0
+          maximum: 1
+        schedule:
+          type: integer
+          minimum: 0
+          maximum: 1
+        start:
+          type: integer
+          minimum: 0
+          maximum: 1439
+        end:
+          type: integer
+          minimum: 0
+          maximum: 1439
+        sleep:
+          type: integer
+          minimum: 0
+          maximum: 1
+        page:
+          type: integer
+          minimum: 0
+          maximum: 3
+        cap:
+          type: integer
+          minimum: 18
+          maximum: 27
+        watchdog:
+          type: integer
+          minimum: 0
+          maximum: 1
+        lock:
+          type: integer
+          minimum: 0
+          maximum: 1
+        efficient:
+          type: integer
+          minimum: 0
+          maximum: 1
     Settings:
       type: object
       properties:
@@ -1154,6 +1220,49 @@ components:
       description: Internal server error
 
 paths:
+  /api/system/controls:
+    get:
+      operationId: getOperations
+      summary: Read operating preferences, saved profiles and recent events
+      tags: [system]
+      responses:
+        '200':
+          description: Operating status
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+                properties:
+                  settings:
+                    $ref: '#/components/schemas/OperationsConfig'
+    post:
+      operationId: setOperations
+      summary: Update preferences or revalidate a saved profile
+      tags: [system]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/OperationsConfig'
+                - type: object
+                  additionalProperties: false
+                  required: [recall]
+                  properties:
+                    recall:
+                      type: integer
+                      minimum: 1
+                      maximum: 3
+      responses:
+        '200':
+          description: Change accepted
+        '400':
+          description: Invalid preferences or profile unavailable
+        '409':
+          description: Physical confirmation required
+
   /api/system/wifi/scan:
     get:
       summary: Scan for available WiFi networks

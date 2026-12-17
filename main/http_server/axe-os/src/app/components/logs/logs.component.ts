@@ -1,3 +1,4 @@
+import { translate } from 'src/app/language';
 import { AfterViewChecked, Component, Input, OnInit, ElementRef, OnDestroy, ViewChild, HostListener } from '@angular/core';
 import { FormBuilder, FormGroup, Validators, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
@@ -14,6 +15,7 @@ import { ANSIPipe } from '../../pipes/ansi.pipe';
   imports: [FormsModule, ReactiveFormsModule, TooltipDirective, ANSIPipe]
 })
 export class LogsComponent implements OnInit, OnDestroy, AfterViewChecked {
+  readonly tr = translate;
   public loadingLogs: boolean = false;
 
   public form!: FormGroup;

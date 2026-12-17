@@ -7,6 +7,7 @@
 #include "esp_system.h"
 #include "esp_heap_caps.h"
 #include "global_state.h"
+#include "operations.h"
 #include "system_api_json.h"
 #include "system.h"
 #include "nvs_config.h"
@@ -80,6 +81,12 @@ static void system_api_add_telemetry(yyjson_mut_doc *doc, yyjson_mut_val *root, 
     yyjson_mut_obj_add_uint(doc, root, "workReceived", g->SYSTEM_MODULE.work_received);
 
     // Dynamic Block Info
+    CandidateStatus events=ops_candidates();
+    yyjson_mut_obj_add_uint(doc, root, "bootId", events.boot);
+    yyjson_mut_obj_add_bool(doc, root, "quietActive", ops_quiet());
+    yyjson_mut_obj_add_uint(doc, root, "candidateCount", events.count);
+    yyjson_mut_obj_add_int(doc, root, "candidateHeight", events.height);
+    yyjson_mut_obj_add_double(doc, root, "candidateDifficulty", isfinite(events.difficulty) ? events.difficulty : 0);
     yyjson_mut_obj_add_uint(doc, root, "blockFound", g->SYSTEM_MODULE.block_found);
     yyjson_mut_obj_add_bool(doc, root, "showNewBlock", g->SYSTEM_MODULE.show_new_block);
     yyjson_mut_obj_add_int(doc, root, "blockHeight", g->block_height);
@@ -100,6 +107,7 @@ static void system_api_add_telemetry(yyjson_mut_doc *doc, yyjson_mut_val *root, 
     yyjson_mut_obj_add_double(doc, root, "totalHashes", SYSTEM_noinit_get_total_hashes());
     yyjson_mut_obj_add_double(doc, root, "totalLog2Work", SYSTEM_noinit_get_total_log2_work());
     yyjson_mut_obj_add_float(doc, root, "cpuUsage", g->SYSTEM_MODULE.cpu_usage);
+    yyjson_mut_obj_add_bool(doc, root, "poolsUnavailable", g->SYSTEM_MODULE.pools_unavailable);
     yyjson_mut_obj_add_bool(doc, root, "miningPaused", g->SYSTEM_MODULE.mining_paused);
     yyjson_mut_obj_add_int(doc, root, "overheat_mode", g->SYSTEM_MODULE.overheat_mode ? 1 : 0);
     yyjson_mut_obj_add_strcpy(doc, root, "wifiStatus", g->SYSTEM_MODULE.wifi_status);
@@ -360,6 +368,9 @@ yyjson_mut_doc* system_api_get_full_doc(GlobalState * GLOBAL_STATE, const yyjson
         yyjson_mut_obj_add_uint(doc, tune, "stableVoltage", s.has_stable ? s.stable.mv : 0);
         yyjson_mut_obj_add_uint(doc, tune, "seconds", s.seconds);
         yyjson_mut_obj_add_uint(doc, tune, "window", AT_WINDOW);
+        yyjson_mut_obj_add_float(doc,tune,"bestJth",s.best_jth);
+        yyjson_mut_obj_add_uint(doc,tune,"bestMhz",s.best.mhz);
+        yyjson_mut_obj_add_uint(doc,tune,"bestMv",s.best.mv);
     }
     system_api_add_telemetry(doc, root, GLOBAL_STATE);
     system_api_add_config(doc, root, GLOBAL_STATE);

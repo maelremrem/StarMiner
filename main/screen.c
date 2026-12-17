@@ -1,6 +1,7 @@
 #include <inttypes.h>
 #include <string.h>
 #include "esp_log.h"
+#include "operations.h"
 #include "esp_err.h"
 #include "esp_check.h"
 #include "lvgl.h"
@@ -698,7 +699,15 @@ static void screen_update_cb(lv_timer_t * timer)
         }
     }
 
-    display_on(enable_display);
+    OpsSettings ops=ops_get();
+    if (ops.sleep && ops_quiet() && current_screen >= SCR_CAROUSEL_START &&
+        inactive_time>=BUTTON_WAKE_MS && !is_identify_mode && !module->show_new_block) enable_display=false;
+    uint32_t challenge=ops_challenge();
+    display_on(enable_display || challenge);
+    if (!challenge || module->show_new_block || is_identify_mode || module->ap_enabled ||
+        !module->is_connected || module->is_firmware_update || module->asic_status ||
+        GLOBAL_STATE->SELF_TEST_MODULE.is_active || module->overheat_mode)
+        ops_prompt(0);
 
     if (GLOBAL_STATE->SELF_TEST_MODULE.is_active) {
         SelfTestModule * self_test = &GLOBAL_STATE->SELF_TEST_MODULE;
@@ -765,6 +774,18 @@ static void screen_update_cb(lv_timer_t * timer)
         return;
     }
 
+    static bool prompt;
+    if (challenge && !module->show_new_block && !is_identify_mode) {
+        bool shown=screen_show(SCR_STATS);
+        lv_label_set_text_fmt(stats_difficulty_label,"#%06lu",(unsigned long)challenge);
+        ops_prompt(shown ? challenge : 0);
+        prompt=true;
+        return;
+    }
+    if (prompt) {
+        lv_label_set_text(stats_difficulty_label,module->best_diff_string);
+        prompt=false;
+    }
     // Connected display updates
 
     current_screen_time_ms += SCREEN_UPDATE_MS;
@@ -908,6 +929,11 @@ static void screen_update_cb(lv_timer_t * timer)
         return;
     }
 
+    if (ops.page && inactive_time >= BUTTON_WAKE_MS) {
+        screen_t page=ops.page==1 ? SCR_STATS : ops.page==2 ? SCR_MINING : SCR_WIFI;
+        if (current_screen!=page) screen_show(page);
+        return;
+    }
     if (current_screen_time_ms <= current_screen_delay_ms) {
         return;
     }

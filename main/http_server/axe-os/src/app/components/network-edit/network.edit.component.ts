@@ -1,3 +1,4 @@
+import { translate } from 'src/app/language';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { getHttpErrorMessage } from 'src/app/utils/error-handler';
 import { Component, Input, OnInit } from '@angular/core';
@@ -23,6 +24,7 @@ import { CheckboxComponent } from '../checkbox/checkbox.component';
   imports: [FormsModule, ReactiveFormsModule, TooltipTextIconComponent, TooltipDirective, CheckboxComponent]
 })
 export class NetworkEditComponent implements OnInit {
+  readonly tr = translate;
   private formSubject = new BehaviorSubject<FormGroup | null>(null);
   public form$: Observable<FormGroup | null> = this.formSubject.asObservable();
 

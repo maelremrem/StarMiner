@@ -1,3 +1,4 @@
+import { translate } from 'src/app/language';
 import { Component, ViewChild, ElementRef, DestroyRef, inject, OnInit } from '@angular/core';
 import { Observable, switchMap, catchError, of, EMPTY, defer, expand, retry, timer } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -29,6 +30,7 @@ const stableTag = /^v(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5
   imports: [ModalComponent, CheckboxComponent, ProgressbarComponent, FormsModule, AsyncPipe]
 })
 export class UpdateComponent implements OnInit {
+  readonly tr = translate;
   private readonly destroyRef = inject(DestroyRef);
 
   public firmwareUpdateProgress: number = 0;

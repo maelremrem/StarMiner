@@ -1,3 +1,4 @@
+import { translate } from 'src/app/language';
 import { Component } from '@angular/core';
 import { ThemeConfigComponent } from './theme-config.component';
 
@@ -7,5 +8,6 @@ import { ThemeConfigComponent } from './theme-config.component';
     imports: [ThemeConfigComponent]
 })
 export class DesignComponent {
+  readonly tr = translate;
   constructor() { }
 }

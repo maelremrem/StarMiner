@@ -1,3 +1,4 @@
+import { translate } from 'src/app/language';
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { Observable, Subject, combineLatest, shareReplay, first, takeUntil, map } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -34,6 +35,7 @@ type CombinedData = {
   imports: [TooltipDirective, AsyncPipe]
 })
 export class SystemComponent implements OnInit, OnDestroy {
+  readonly tr = translate;
   public systemRows$: Observable<TableRow[]>;
   public isConnected$: Observable<boolean>;
 

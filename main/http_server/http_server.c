@@ -1,3 +1,4 @@
+#include "ota_trust.h"
 #include "pool_user.h"
 #include <pthread.h>
 #include <fcntl.h>
@@ -29,6 +30,7 @@
 #include "yyjson.h"
 #include "yyjson_utils.h"
 #include "global_state.h"
+#include "operations.h"
 #include "nvs_config.h"
 #include "system.h"
 #include "firmware_checksum.h"
@@ -446,6 +448,8 @@ static esp_err_t rest_api_wrapper(httpd_req_t * req)
         return ESP_OK;
     }
 
+    if (ota_trust_enabled() && req->method==HTTP_POST && !strncmp(req->uri,"/api/system/OTAWWW",18))
+        return HTTP_send_json_error(req,"403 Forbidden","Unsigned web assets disabled.");
     // HTTP handlers run serially, but a pull continues in its own task.
     if (req->method == HTTP_POST && ota_pull_active()) {
         return HTTP_send_json_error(req, "409 Conflict", "A firmware update is in progress.");
@@ -621,7 +625,7 @@ static esp_err_t serve_embedded_file(httpd_req_t * req)
 static esp_err_t web_ui_get_handler(httpd_req_t * req)
 {
     GlobalState *GLOBAL_STATE = (GlobalState *)httpd_get_global_user_ctx(req->handle);
-    bool use_custom = nvs_config_get_bool(NVS_CONFIG_USE_CUSTOM_WWW) && GLOBAL_STATE->filesystem_is_available;
+    bool use_custom = !ota_trust_enabled() && nvs_config_get_bool(NVS_CONFIG_USE_CUSTOM_WWW) && GLOBAL_STATE->filesystem_is_available;
     return use_custom ? serve_spiffs_file(req) : serve_embedded_file(req);
 }
 
@@ -1100,6 +1104,12 @@ static esp_err_t PATCH_update_settings(httpd_req_t * req)
     }
 
     cJSON *hostname_item = cJSON_GetObjectItem(root, "hostname");
+    bool sensitive = cJSON_GetObjectItem(root,"pools") || cJSON_GetObjectItem(root,"primaryPoolIndex") ||
+                     cJSON_GetObjectItem(root,"secondaryPoolIndex") || cJSON_GetObjectItem(root,"useFallbackStratum");
+    if (sensitive && !ops_authorize(req,root)) {
+        cJSON_Delete(root);
+        return ESP_OK;
+    }
     char *current_hostname = cJSON_IsString(hostname_item) ? nvs_config_get_string(NVS_CONFIG_HOSTNAME) : NULL;
     bool hostname_changed = cJSON_IsString(hostname_item) &&
                             (current_hostname == NULL || strcmp(current_hostname, hostname_item->valuestring) != 0);
@@ -1115,6 +1125,7 @@ static esp_err_t PATCH_update_settings(httpd_req_t * req)
         return ESP_OK;
     }
 
+    ops_log(sensitive ? "pool_changed" : "settings_changed");
     if (hostname_changed) {
         esp_err_t err = wifi_apply_hostname(hostname_item->valuestring);
         if (err != ESP_OK && err != ESP_ERR_ESP_NETIF_IF_NOT_READY) {
@@ -1270,7 +1281,9 @@ static esp_err_t PUT_system_pool(httpd_req_t *req)
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid pool configuration payload");
     }
 
+    if (!ops_authorize(req,root)) { cJSON_Delete(root); return ESP_OK; }
     update_pool_nvs(root, idx, GLOBAL_STATE);
+    ops_log("pool_changed");
     cJSON_Delete(root);
 
     SYSTEM_reload_pool_config(GLOBAL_STATE);
@@ -1306,7 +1319,9 @@ static esp_err_t DELETE_system_pool(httpd_req_t *req)
     }
 
     // Clear the slot in NVS
+    if (!ops_authorize(req,NULL)) return ESP_OK;
     nvs_config_set_string_indexed(NVS_CONFIG_POOL, idx, "");
+    ops_log("pool_deleted");
 
     // Reload in global state memory
     SYSTEM_load_pool_from_nvs(GLOBAL_STATE, idx);
@@ -1344,6 +1359,8 @@ static esp_err_t POST_mining_resume(httpd_req_t * req)
 {
     GlobalState *GLOBAL_STATE = (GlobalState *)httpd_get_global_user_ctx(req->handle);
 
+    if (POWER_AUTOTUNE_status().phase==AT_HALTED)
+        return HTTP_send_json_error(req,"409 Conflict","Stop AutoTune and check hardware first.");
     GLOBAL_STATE->SYSTEM_MODULE.mining_paused = false;
     ESP_LOGI(TAG, "Mining resumed by API request");
 
@@ -1453,6 +1470,7 @@ static esp_err_t POST_system_boot(httpd_req_t *req)
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "No valid firmware found on partition");
     }
 
+    if (!ota_trust_check(p,0)) { cJSON_Delete(root); return HTTP_send_json_error(req,"403 Forbidden","Image signature rejected."); }
     esp_err_t err = esp_ota_set_boot_partition(p);
     cJSON_Delete(root);
 
@@ -1771,7 +1789,11 @@ esp_err_t POST_OTA_update(httpd_req_t * req)
     int remaining = req->content_len;
 
     const esp_partition_t * ota_partition = esp_ota_get_next_update_partition(NULL);
-    ESP_ERROR_CHECK(esp_ota_begin(ota_partition, OTA_SIZE_UNKNOWN, &ota_handle));
+    if (!ota_partition || req->content_len>ota_partition->size ||
+        esp_ota_begin(ota_partition, OTA_SIZE_UNKNOWN, &ota_handle)!=ESP_OK) {
+        GLOBAL_STATE->SYSTEM_MODULE.is_firmware_update=false;
+        return HTTP_send_json_error(req,"409 Conflict","OTA partition unavailable.");
+    }
 
     int chunks = 0;
     while (remaining > 0) {
@@ -1783,6 +1805,8 @@ esp_err_t POST_OTA_update(httpd_req_t * req)
 
             // Serious Error: Abort OTA
         } else if (recv_len <= 0) {
+            esp_ota_abort(ota_handle);
+            GLOBAL_STATE->SYSTEM_MODULE.is_firmware_update=false;
             snprintf(GLOBAL_STATE->SYSTEM_MODULE.firmware_update_status, 20, "Protocol Error");
             HTTP_send_json_error(req, "500 Internal Server Error", "Protocol Error");
             return ESP_FAIL;
@@ -1791,6 +1815,7 @@ esp_err_t POST_OTA_update(httpd_req_t * req)
         // Successful Upload: Flash firmware chunk
         if (esp_ota_write(ota_handle, (const void *) buf, recv_len) != ESP_OK) {
             esp_ota_abort(ota_handle);
+            GLOBAL_STATE->SYSTEM_MODULE.is_firmware_update=false;
             snprintf(GLOBAL_STATE->SYSTEM_MODULE.firmware_update_status, 20, "Write Error");
             HTTP_send_json_error(req, "500 Internal Server Error", "Write Error");
             return ESP_FAIL;
@@ -1809,7 +1834,9 @@ esp_err_t POST_OTA_update(httpd_req_t * req)
     }
 
     // Validate and switch to new OTA image and reboot
-    if (esp_ota_end(ota_handle) != ESP_OK || esp_ota_set_boot_partition(ota_partition) != ESP_OK) {
+    if (esp_ota_end(ota_handle) != ESP_OK ||
+        !ota_trust_check(ota_partition,req->content_len) || esp_ota_set_boot_partition(ota_partition) != ESP_OK) {
+        GLOBAL_STATE->SYSTEM_MODULE.is_firmware_update=false;
         snprintf(GLOBAL_STATE->SYSTEM_MODULE.firmware_update_status, 20, "Validation Error");
         HTTP_send_json_error(req, "500 Internal Server Error", "Validation / Activation Error");
         return ESP_OK;
@@ -1849,6 +1876,8 @@ esp_err_t start_rest_server(GlobalState * GLOBAL_STATE)
         // CORS preflight
         { .uri = "/api/*",                         .method = HTTP_OPTIONS, .handler = handle_options_request },
 
+        { .uri = "/api/system/controls", .method = HTTP_GET, .handler = ops_http },
+        { .uri = "/api/system/controls", .method = HTTP_POST, .handler = ops_http },
         // System queries & telemetry
         { .uri = "/api/system/asic",               .method = HTTP_GET,     .handler = GET_system_asic },
         { .uri = "/api/system/firmware/checksum",  .method = HTTP_GET,     .handler = GET_system_firmware_checksum },

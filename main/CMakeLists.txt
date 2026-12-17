@@ -3,6 +3,7 @@ SRCS
     "adc.c"
     "i2c_bitaxe.c"
     "main.c"
+    "operations.c"
     "log_buffer.c"
     "nvs_config.c"
     "display.c"

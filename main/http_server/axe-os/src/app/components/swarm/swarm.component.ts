@@ -1,3 +1,4 @@
+import { translate } from 'src/app/language';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { isFrequencyLow } from 'src/app/utils/common-functions';
 import { Component, OnDestroy, OnInit, ViewChild, HostListener } from '@angular/core';
@@ -69,6 +70,7 @@ type SwarmDevice = {
   imports: [FormsModule, TooltipDirective, ReactiveFormsModule, SliderComponent, ModalComponent, EditComponent, DecimalPipe, DateAgoPipe, HashSuffixPipe, DiffSuffixPipe]
 })
 export class SwarmComponent implements OnInit, OnDestroy {
+  readonly tr = translate;
 
   @ViewChild(ModalComponent) modalComponent!: ModalComponent;
 

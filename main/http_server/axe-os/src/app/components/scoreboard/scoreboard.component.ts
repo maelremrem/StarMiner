@@ -1,3 +1,4 @@
+import { translate } from 'src/app/language';
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { Observable, Subject, merge, switchMap, map, shareReplay, timer, takeUntil, finalize } from 'rxjs';
 import { SystemApiService } from 'src/app/services/system.service';
@@ -18,6 +19,7 @@ const SWARM_SORTING = 'SCOREBOARD_SORTING';
   imports: [TooltipDirective, AsyncPipe, DatePipe, DateAgoPipe, DiffSuffixPipe]
 })
 export class ScoreboardComponent implements OnInit, OnDestroy {
+  readonly tr = translate;
   public scoreboard$: Observable<ISystemScoreboardEntry[]>;
   public sortField: string = '';
   public sortDirection: 'asc' | 'desc' = 'asc';
