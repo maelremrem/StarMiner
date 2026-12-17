@@ -87,24 +87,27 @@ jobs:
           target: esp32s3
           command: GITHUB_ACTIONS="true" idf.py build && python tools/test_ca_bundle.py --build-dir build
           path: '.'
-      - name: Check image
+      - name: Check and stage image
         run: |
           python3 tools/check_ota_image.py "$TAG"
+          mkdir -p "$RUNNER_TEMP/starminer-ota"
+          cp build/esp-miner.bin "$RUNNER_TEMP/starminer-ota/esp-miner.bin"
+          chmod u+w "$RUNNER_TEMP/starminer-ota/esp-miner.bin"
       - name: Sign release when a public key is provisioned
         env:
           OTA_SIGNING_KEY: ${{  secrets.OTA_SIGNING_KEY  }}
-        run: python3 tools/sign_ota.py sign build/esp-miner.bin
+        run: python3 tools/sign_ota.py sign "$RUNNER_TEMP/starminer-ota/esp-miner.bin"
       - name: Package checksum
         run: |
-          cd build
+          cd "$RUNNER_TEMP/starminer-ota"
           sha256sum esp-miner.bin > esp-miner.bin.sha256
           cat esp-miner.bin.sha256 >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: starminer-ota
           path: |
-            build/esp-miner.bin
-            build/esp-miner.bin.sha256
+            ${{ runner.temp }}/starminer-ota/esp-miner.bin
+            ${{ runner.temp }}/starminer-ota/esp-miner.bin.sha256
           if-no-files-found: error
 
   publish:
