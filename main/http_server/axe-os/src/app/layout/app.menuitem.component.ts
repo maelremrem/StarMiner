@@ -1,3 +1,4 @@
+import { translate } from 'src/app/language';
 import { ChangeDetectorRef, Component, Host, HostBinding, Input, OnDestroy, OnInit } from '@angular/core';
 import { NavigationEnd, Router, RouterLinkActive, RouterLink } from '@angular/router';
 import { animate, state, style, transition, trigger } from '@angular/animations';
@@ -24,6 +25,7 @@ import { LayoutService } from './service/app.layout.service';
   imports: [RouterLinkActive, RouterLink, AppMenuitemComponent]
 })
 export class AppMenuitemComponent implements OnInit, OnDestroy {
+  readonly tr = translate;
 
     @Input() item: any;
 

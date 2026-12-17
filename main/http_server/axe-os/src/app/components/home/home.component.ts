@@ -1,3 +1,4 @@
+import { translate } from 'src/app/language';
 import { Component, OnInit, ViewChild, Input, OnDestroy, ElementRef, HostListener, effect, NgZone, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { map, Observable, shareReplay, Subscription, switchMap, tap, first, Subject, takeUntil, BehaviorSubject, filter, combineLatest, finalize, catchError, of, startWith } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -118,6 +119,7 @@ const WIDGET_DEFAULTS: WidgetDef[] = [
   ]
 })
 export class HomeComponent implements OnInit, OnDestroy {
+  readonly tr = translate;
   public messages: ISystemMessage[] = [];
 
   public info$!: Observable<ISystemInfo>;

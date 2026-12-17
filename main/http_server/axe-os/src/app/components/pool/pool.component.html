@@ -5,15 +5,15 @@
         <div class="bg-yellow-100 dark:bg-yellow-950/20 border border-yellow-500 dark:border-yellow-800 text-yellow-900 dark:text-yellow-200 mb-4 p-3 rounded flex items-center gap-2">
           <i class="pi pi-exclamation-triangle text-xl text-yellow-700 dark:text-yellow-500"></i>
           <div>
-            Factory addresses are blocked. Replace each one with your own payout address or pool account.
+            {{ tr('Factory addresses are blocked. Replace each one with your own payout address or pool account.') }}
           </div>
         </div>
       }
 
-      <h2 class="mb-3 text-main">Active Pool Selection</h2>
+      <h2 class="mb-3 text-main">{{ tr('Active Pool Selection') }}</h2>
       <div class="flex flex-col mb-4 gap-4">
         <div class="flex flex-col md:flex-row md:items-center gap-2">
-          <label for="primaryPoolSelect" class="w-full md:w-2/12 font-semibold">Primary Pool</label>
+          <label for="primaryPoolSelect" class="w-full md:w-2/12 font-semibold">{{ tr('Primary Pool') }}</label>
           <div class="w-full md:w-10/12">
             <app-dropdown
               id="primaryPoolSelect"
@@ -23,7 +23,7 @@
           </div>
         </div>
         <div class="flex flex-col md:flex-row md:items-center gap-2">
-          <label for="secondaryPoolSelect" class="w-full md:w-2/12 font-semibold">Fallback Pool</label>
+          <label for="secondaryPoolSelect" class="w-full md:w-2/12 font-semibold">{{ tr('Fallback Pool') }}</label>
           <div class="w-full md:w-10/12">
             <app-dropdown
               id="secondaryPoolSelect"
@@ -34,11 +34,11 @@
         </div>
       </div>
 
-      <h2 class="mb-3 text-main">Pool Configurations <span class="text-sm text-secondary font-normal ml-2">({{ poolsArray.length }}/8)</span></h2>
+      <h2 class="mb-3 text-main">{{ tr('Pool Configurations') }} <span class="text-sm text-secondary font-normal ml-2">({{ poolsArray.length }}/8)</span></h2>
 
-      <p class="mb-3">Enter your public receiving address or pool account. Never enter a seed phrase or private key. Leave both fallback host and user empty to disable it.</p>
+      <p class="mb-3">{{ tr('Enter your public receiving address or pool account. Never enter a seed phrase or private key. Leave both fallback host and user empty to disable it.') }}</p>
       @if (form.hasError('incompletePool')) {
-        <p class="mb-3 text-orange-500">Each active pool needs a host and a user before mining can start.</p>
+        <p class="mb-3 text-orange-500">{{ tr('Each active pool needs a host and a user before mining can start.') }}</p>
       }
       <div formArrayName="pools" class="flex flex-col gap-4 mb-4">
         @for (poolControl of poolsArray.controls; track poolControl; let i = $index) {
@@ -51,10 +51,10 @@
                 <!-- Status / Protocol Badges -->
                 <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-blue-500 text-white">{{ getProtocolLabel(poolControl.get('stratumProtocol')?.value) }}</span>
                 @if (poolControl.get('id')?.value === form.get('primaryPoolIndex')?.value) {
-                  <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-green-500 text-white">Primary</span>
+                  <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-green-500 text-white">{{ tr('Primary') }}</span>
                 }
                 @if (poolControl.get('id')?.value === form.get('secondaryPoolIndex')?.value) {
-                  <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-500 text-white">Fallback</span>
+                  <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-semibold bg-amber-500 text-white">{{ tr('Fallback') }}</span>
                 }
 
                 <!-- Quick Summary when collapsed -->
@@ -65,12 +65,12 @@
                 }
                 @if (activeCardIndex !== i && !poolControl.get('stratumURL')?.value) {
                   <span class="text-sm text-secondary/60 ml-2 font-normal italic">
-                    (not configured)
+                    {{ tr('(not configured)') }}
                   </span>
                 }
               </div>
               <div>
-                <button type="button" class="btn btn-secondary border-none p-1 text-red-500 hover:text-red-700 bg-transparent disabled:opacity-50" [disabled]="isDeleteDisabled(poolControl.get('id')?.value)" (click)="deletePool(i); $event.stopPropagation();" appTooltip="Delete Pool" tooltipPosition="left">
+                <button type="button" class="btn btn-secondary border-none p-1 text-red-500 hover:text-red-700 bg-transparent disabled:opacity-50" [disabled]="isDeleteDisabled(poolControl.get('id')?.value)" (click)="deletePool(i); $event.stopPropagation();" appTooltip="{{ tr('Delete Pool') }}" tooltipPosition="left">
                   <i class="pi pi-trash text-lg"></i>
                 </button>
               </div>
@@ -80,7 +80,7 @@
             <div [hidden]="activeCardIndex !== i" class="p-4 flex flex-col gap-4">
               <!-- Stratum Host -->
               <div class="flex flex-col md:flex-row md:items-center gap-2">
-                <label [htmlFor]="'stratumURL_' + poolControl.get('id')?.value" class="w-full md:w-2/12 font-medium">Stratum Host</label>
+                <label [htmlFor]="'stratumURL_' + poolControl.get('id')?.value" class="w-full md:w-2/12 font-medium">{{ tr('Stratum Host') }}</label>
                 <div class="w-full md:w-10/12">
                   <input class="input-text" type="text" [id]="'stratumURL_' + poolControl.get('id')?.value" formControlName="stratumURL" (change)="onUrlChange(i)" />
                 </div>
@@ -88,7 +88,7 @@
 
               <!-- Stratum Port -->
               <div class="flex flex-col md:flex-row md:items-center gap-2">
-                <label [htmlFor]="'stratumPort_' + poolControl.get('id')?.value" class="w-full md:w-2/12 font-medium">Stratum Port</label>
+                <label [htmlFor]="'stratumPort_' + poolControl.get('id')?.value" class="w-full md:w-2/12 font-medium">{{ tr('Stratum Port') }}</label>
                 <div class="w-full md:w-10/12">
                   <input class="input-text" [id]="'stratumPort_' + poolControl.get('id')?.value" formControlName="stratumPort" type="number" />
                 </div>
@@ -98,7 +98,7 @@
               <div class="flex flex-col md:flex-row md:items-center gap-2">
                 <label [htmlFor]="'stratumProtocol_' + poolControl.get('id')?.value" class="w-full md:w-2/12 font-medium">
                   <tooltip-text-icon
-                    text="Stratum Protocol"
+                    text="{{ tr('Stratum Protocol') }}"
                     tooltip="Select Stratum protocol version. Note: Not all pools support Stratum V2."
                   />
                 </label>
@@ -125,18 +125,18 @@
 
               <!-- User -->
               <div class="flex flex-col md:flex-row md:items-center gap-2">
-                <label [htmlFor]="'stratumUser_' + poolControl.get('id')?.value" class="w-full md:w-2/12 font-medium">User</label>
+                <label [htmlFor]="'stratumUser_' + poolControl.get('id')?.value" class="w-full md:w-2/12 font-medium">{{ tr('User') }}</label>
                 <div class="w-full md:w-10/12">
                   <input class="input-text" [id]="'stratumUser_' + poolControl.get('id')?.value" formControlName="stratumUser" sensitive-data type="text" />
                   @if (poolControl.get('stratumUser')?.invalid) {
-                    <small class="text-red-500">Enter your own pool user without spaces, quotes or backslashes (255 bytes maximum).</small>
+                    <small class="text-red-500">{{ tr('Enter your own pool user without spaces, quotes or backslashes (255 bytes maximum).') }}</small>
                   }
                 </div>
               </div>
 
               <!-- Password -->
               <div class="flex flex-col md:flex-row md:items-center gap-2">
-                <label [htmlFor]="'stratumPassword_' + poolControl.get('id')?.value" class="w-full md:w-2/12 font-medium">Password</label>
+                <label [htmlFor]="'stratumPassword_' + poolControl.get('id')?.value" class="w-full md:w-2/12 font-medium">{{ tr('Password') }}</label>
                 <div class="w-full md:w-10/12">
                   <div class="relative w-full">
                     <input class="input-text pr-10" [id]="'stratumPassword_' + poolControl.get('id')?.value" formControlName="stratumPassword"
@@ -157,7 +157,7 @@
                 <div class="flex flex-col md:flex-row md:items-center gap-2">
                   <label class="w-full md:w-2/12 font-medium">
                     <tooltip-text-icon
-                      text="SV2 Channel Type"
+                      text="{{ tr('SV2 Channel Type') }}"
                       tooltip="Extended Channels are recommended for external pools — the pool sends the coinbase template so the miner can verify it. Standard Channels should only be used with a locally deployed SV2 node or JD client."
                     />
                   </label>
@@ -197,7 +197,7 @@
                 <div class="flex flex-col md:flex-row md:items-start gap-2">
                   <label [htmlFor]="'stratumV2AuthorityPubkey_' + poolControl.get('id')?.value" class="w-full md:w-2/12 font-medium flex items-center">
                     <tooltip-text-icon
-                      text="SV2 Authority Pubkey"
+                      text="{{ tr('SV2 Authority Pubkey') }}"
                       tooltip="The pool operator provides this key to prove you are connecting to the real pool and not an impersonator. Without it, the connection is still encrypted but a man-in-the-middle attack could redirect your hashrate."
                     />
                   </label>
@@ -225,7 +225,7 @@
                 <div class="flex flex-col md:flex-row md:items-center gap-2">
                   <label [htmlFor]="'stratumV2RequireAuth_' + poolControl.get('id')?.value" class="w-full md:w-2/12 font-medium cursor-pointer select-none">
                     <tooltip-text-icon
-                      text="Require Authentication"
+                      text="{{ tr('Require Authentication') }}"
                       tooltip="Refuse to connect unless the server certificate is verified against the Authority Pubkey above. Protects against the man-in-the-middle redirect described for the Authority Pubkey. When enabled without a key set, the miner will not connect."
                     />
                   </label>
@@ -252,7 +252,7 @@
                     <div class="flex flex-col md:flex-row md:items-center gap-2">
                       <label [htmlFor]="'stratumSuggestedDifficulty_' + poolControl.get('id')?.value" class="w-full md:w-2/12 font-medium">
                         <tooltip-text-icon
-                          text="Suggested Difficulty"
+                          text="{{ tr('Suggested Difficulty') }}"
                           tooltip="Used to indicate a preference for share difficulty to the pool. Servers are not required to honour this request, even if they support the stratum method. (0 to disable)"
                         />
                       </label>
@@ -265,7 +265,7 @@
                     <div class="flex flex-col md:flex-row md:items-center gap-2">
                       <label [htmlFor]="'stratumExtranonceSubscribe_' + poolControl.get('id')?.value" class="w-full md:w-2/12 font-medium cursor-pointer select-none">
                         <tooltip-text-icon
-                          text="Enable Extranonce Subscribe"
+                          text="{{ tr('Enable Extranonce Subscribe') }}"
                           tooltip="Indicates to the server that the client supports the mining.set_extranonce method. Required by some pools, check the pool documentation."
                         />
                       </label>
@@ -277,7 +277,7 @@
 
                     <!-- Connection Security -->
                     <div class="flex flex-col md:flex-row md:items-center gap-2">
-                      <label [htmlFor]="'stratumTLS_' + poolControl.get('id')?.value" class="w-full md:w-2/12 font-medium">Connection Security</label>
+                      <label [htmlFor]="'stratumTLS_' + poolControl.get('id')?.value" class="w-full md:w-2/12 font-medium">{{ tr('Connection Security') }}</label>
                       <div class="w-full md:w-10/12">
                         <div class="flex flex-wrap gap-4">
                           @for (option of tlsOptions; track option.value) {
@@ -302,7 +302,7 @@
                     <!-- Certificate File -->
                     @if (poolControl.get('stratumTLS')?.value === 2) {
                       <div class="flex flex-col md:flex-row md:items-start gap-2">
-                        <label [htmlFor]="'stratumCert_' + poolControl.get('id')?.value" class="w-full md:w-2/12 font-medium">Certificate</label>
+                        <label [htmlFor]="'stratumCert_' + poolControl.get('id')?.value" class="w-full md:w-2/12 font-medium">{{ tr('Certificate') }}</label>
                         <div class="w-full md:w-10/12">
                           <div class="flex items-stretch">
                             <textarea
@@ -315,7 +315,7 @@
                               <button
                                 type="button"
                                 class="btn btn-secondary border-none px-3"
-                                appTooltip="Choose a certificate file"
+                                appTooltip="{{ tr('Choose a certificate file') }}"
                                 tooltipPosition="top"
                                 (click)="certFileInput.click()">
                                 <i class="pi pi-upload"></i>
@@ -339,7 +339,7 @@
                     <div class="flex flex-col md:flex-row md:items-center gap-2">
                       <label [htmlFor]="'stratumDecodeCoinbase_' + poolControl.get('id')?.value" class="w-full md:w-2/12 font-medium cursor-pointer select-none">
                         <tooltip-text-icon
-                          text="Decode Coinbase Tx"
+                          text="{{ tr('Decode Coinbase Tx') }}"
                           tooltip="Enable decoding of the coinbase transaction to show payout addresses. Disable when mining on non-Bitcoin chains."
                         />
                       </label>
@@ -353,7 +353,7 @@
                     <div class="flex flex-col md:flex-row md:items-center gap-2">
                       <label [htmlFor]="'stratumShareWarning_' + poolControl.get('id')?.value" class="w-full md:w-2/12 font-medium cursor-pointer select-none">
                         <tooltip-text-icon
-                          text="Share Warning"
+                          text="{{ tr('Share Warning') }}"
                           tooltip="Warn on the dashboard when your share of the coinbase reward is low. Disable for pools that pay miners directly through many coinbase outputs."
                         />
                       </label>
@@ -379,7 +379,7 @@
 
       <!-- Save Action Button -->
       <div class="flex mt-5">
-        <button [disabled]="!form.dirty || form.invalid" (click)="updateSystem()" class="btn">Save</button>
+        <button [disabled]="!form.dirty || form.invalid" (click)="updateSystem()" class="btn">{{ tr('Save') }}</button>
       </div>
     </div>
   </form>

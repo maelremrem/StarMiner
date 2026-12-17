@@ -1,3 +1,4 @@
+import { translate } from 'src/app/language';
 import { HttpErrorResponse } from '@angular/common/http';
 import { getHttpErrorMessage } from 'src/app/utils/error-handler';
 import { Component, Input, OnInit, OnDestroy, OnChanges, SimpleChanges } from '@angular/core';
@@ -33,6 +34,7 @@ const STATS_FREQUENCY_STEPS = [0, 1, 2, 5, 10, 30, 60, 60 * 2, 60 * 6, 60 * 14, 
 })
 
 export class EditComponent implements OnInit, OnDestroy, OnChanges {
+  readonly tr = translate;
   private formSubject = new BehaviorSubject<FormGroup | null>(null);
   public form$: Observable<FormGroup | null> = this.formSubject.asObservable();
 

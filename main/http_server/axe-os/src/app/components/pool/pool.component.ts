@@ -1,3 +1,4 @@
+import { translate } from 'src/app/language';
 import { HttpErrorResponse } from '@angular/common/http';
 import { getHttpErrorMessage } from 'src/app/utils/error-handler';
 import { Component, Input, OnInit } from '@angular/core';
@@ -39,6 +40,7 @@ interface IPoolDropdownOption {
   imports: [FormsModule, ReactiveFormsModule, DropdownComponent, TooltipDirective, TooltipTextIconComponent, RadioButtonComponent, CheckboxComponent]
 })
 export class PoolComponent implements OnInit {
+  readonly tr = translate;
   public form!: FormGroup;
 
   private previousPrim: number = 0;

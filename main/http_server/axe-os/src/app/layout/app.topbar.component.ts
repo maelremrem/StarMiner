@@ -1,3 +1,4 @@
+import { translate } from 'src/app/language';
 import { Component, ElementRef, Input, ViewChild, OnInit, OnDestroy } from '@angular/core';
 import { Observable, Subject, takeUntil } from 'rxjs';
 import { ToastrService } from 'ngx-toastr';
@@ -20,6 +21,7 @@ import { FormsModule } from '@angular/forms';
   imports: [RouterLink, TooltipDirective, WifiIconComponent, CheckboxComponent, FormsModule, AsyncPipe]
 })
 export class AppTopBarComponent implements OnInit, OnDestroy {
+  readonly tr = translate;
   private destroy$ = new Subject<void>();
 
   public info$: Observable<ISystemInfo>;

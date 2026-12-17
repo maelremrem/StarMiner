@@ -1,3 +1,4 @@
+import { translate } from 'src/app/language';
 import { Component, OnInit, OnDestroy } from '@angular/core';
 import { Subject } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
@@ -18,6 +19,7 @@ interface ThemeOption {
   imports: [RadioButtonComponent, FormsModule]
 })
 export class ThemeConfigComponent implements OnInit {
+  readonly tr = translate;
   selectedScheme: string;
   currentColor: string = '';
   themes: ThemeOption[] = [

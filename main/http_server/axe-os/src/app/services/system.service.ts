@@ -55,6 +55,7 @@ export class SystemApiService {
     return of(
       {
         power: 11.670000076293945,
+        autoTune: {supported: false, bestJth: 0, bestMhz: 0, bestMv: 0},
         voltage: 5208.75,
         current: 2237.5,
         temp: 60,

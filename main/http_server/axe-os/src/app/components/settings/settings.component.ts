@@ -1,3 +1,4 @@
+import { translate } from 'src/app/language';
 import { Component, ViewChild, AfterViewInit, OnInit, OnDestroy } from '@angular/core';
 import { AsyncPipe, NgIf } from '@angular/common';
 import { FormGroup } from '@angular/forms';
@@ -27,6 +28,7 @@ interface AutoTuneStatus {
   templateUrl: './settings.component.html',
 })
 export class SettingsComponent implements AfterViewInit, OnInit, OnDestroy {
+  readonly tr = translate;
   form$!: Observable<FormGroup | null>;
   @ViewChild(EditComponent) editComponent!: EditComponent;
 

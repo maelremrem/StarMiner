@@ -135,7 +135,7 @@ bool ops_confirm(void)
 
 bool ops_authorize(httpd_req_t *req,const cJSON *body)
 {
-    if(!ops_get().lock && strcmp(req->uri,"/api/system/controls")) return true;
+    if(!ops_get().lock && req->method!=HTTP_POST) return true;
     char *payload=body?cJSON_PrintUnformatted(body):NULL;
     if(body && !payload){ httpd_resp_send_500(req); return false; }
     uint8_t hash[32];
@@ -182,7 +182,7 @@ void ops_tick(GlobalState *g)
     int minute=(int)(t/60%1440);
     night=s.quiet || (s.schedule && synced && (s.start<s.end ? minute>=s.start && minute<s.end : minute>=s.start || minute<s.end));
     SystemModule *sys=&g->SYSTEM_MODULE;
-    if(!s.watchdog || !g->ASIC_initalized || g->SELF_TEST_MODULE.is_active || sys->mining_paused ||
+    if(!s.watchdog || !POWER_AUTOTUNE_supported(g) || !g->ASIC_initalized || g->SELF_TEST_MODULE.is_active || sys->mining_paused ||
        sys->pools_unavailable || !sys->is_connected || sys->is_firmware_update || !sys->work_received ||
        sys->hardware_fault || sys->power_fault || sys->overheat_mode) { stalled=0; return; }
     HashrateMonitorModule *hm=&g->HASHRATE_MONITOR_MODULE;

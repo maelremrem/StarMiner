@@ -3,7 +3,7 @@
     <a [attr.href]="item.url" (click)="itemClick($event)"
       [class]="item.class" [attr.target]="item.target" tabindex="0" pRipple>
       <i [class]="item.icon" class="layout-menuitem-icon"></i>
-      <span class="layout-menuitem-text">{{item.label}}</span>
+      <span class="layout-menuitem-text">{{tr(item.label)}}</span>
       @if (item.items) {
         <i class="pi pi-fw pi-angle-down layout-submenu-toggler"></i>
       }
@@ -16,7 +16,7 @@
       [skipLocationChange]="item.skipLocationChange" [replaceUrl]="item.replaceUrl" [state]="item.state" [queryParams]="item.queryParams"
       [attr.target]="item.target" tabindex="0" pRipple>
       <i [class]="item.icon" class="layout-menuitem-icon"></i>
-      <span class="layout-menuitem-text">{{item.label}}</span>
+      <span class="layout-menuitem-text">{{tr(item.label)}}</span>
       @if (item.items) {
         <i class="pi pi-fw pi-angle-down layout-submenu-toggler"></i>
       }
