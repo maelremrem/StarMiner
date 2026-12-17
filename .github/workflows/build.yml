@@ -12,6 +12,10 @@ jobs:
       uses: actions/checkout@v6
       with:
         submodules: 'recursive'
+    - name: AutoTune state-machine tests
+      run: |
+        gcc -std=c11 -Wall -Wextra -Werror -Imain/tasks tests/autotune_test.c -lm -o /tmp/autotune-test
+        /tmp/autotune-test
     - name: Setup Node.js
       uses: actions/setup-node@v6
       with:

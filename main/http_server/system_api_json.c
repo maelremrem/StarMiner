@@ -344,6 +344,23 @@ yyjson_mut_doc* system_api_get_full_doc(GlobalState * GLOBAL_STATE, const yyjson
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
 
+    yyjson_mut_val *tune = yyjson_mut_obj_add_obj(doc, root, "autoTune");
+    if (tune) {
+        AtState s = POWER_AUTOTUNE_status();
+        yyjson_mut_obj_add_bool(doc, tune, "supported", POWER_AUTOTUNE_supported(GLOBAL_STATE));
+        const char *profiles[] = {"off", "eco", "balanced", "performance"};
+        const char *phases[] = {"idle", "testing", "stable", "rollback", "halted"};
+        yyjson_mut_obj_add_str(doc, tune, "profile", profiles[s.profile]);
+        yyjson_mut_obj_add_str(doc, tune, "phase", phases[s.phase]);
+        yyjson_mut_obj_add_str(doc, tune, "reason", s.reason ? s.reason : "Manual settings");
+        yyjson_mut_obj_add_bool(doc, tune, "busy", POWER_AUTOTUNE_busy());
+        yyjson_mut_obj_add_uint(doc, tune, "frequency", s.point.mhz);
+        yyjson_mut_obj_add_uint(doc, tune, "voltage", s.point.mv);
+        yyjson_mut_obj_add_uint(doc, tune, "stableFrequency", s.has_stable ? s.stable.mhz : 0);
+        yyjson_mut_obj_add_uint(doc, tune, "stableVoltage", s.has_stable ? s.stable.mv : 0);
+        yyjson_mut_obj_add_uint(doc, tune, "seconds", s.seconds);
+        yyjson_mut_obj_add_uint(doc, tune, "window", AT_WINDOW);
+    }
     system_api_add_telemetry(doc, root, GLOBAL_STATE);
     system_api_add_config(doc, root, GLOBAL_STATE);
     system_api_add_hashrate_monitor(doc, root, GLOBAL_STATE);

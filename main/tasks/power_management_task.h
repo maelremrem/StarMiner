@@ -1,7 +1,14 @@
 #ifndef POWER_MANAGEMENT_TASK_H_
 #define POWER_MANAGEMENT_TASK_H_
 
+#include "autotune.h"
+
 typedef struct GlobalState GlobalState;
+
+bool POWER_AUTOTUNE_supported(const GlobalState *g);
+bool POWER_AUTOTUNE_request(AtProfile profile);
+AtState POWER_AUTOTUNE_status(void);
+bool POWER_AUTOTUNE_busy(void);
 
 typedef struct
 {

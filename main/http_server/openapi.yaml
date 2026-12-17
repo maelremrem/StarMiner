@@ -376,6 +376,8 @@ components:
         - partitions
         - useCustomWWW
       properties:
+        autoTune:
+          $ref: '#/components/schemas/AutoTuneStatus'
         ASICModel:
           type: string
           description: ASIC model identifier
@@ -913,9 +915,40 @@ components:
           type: string
           description: Version bits of the share
 
+    AutoTuneStatus:
+      type: object
+      properties:
+        supported:
+          type: boolean
+        busy:
+          type: boolean
+        profile:
+          type: string
+          enum: ['off', eco, balanced, performance]
+        phase:
+          type: string
+          enum: [idle, testing, stable, rollback, halted]
+        reason:
+          type: string
+        frequency:
+          type: integer
+        voltage:
+          type: integer
+        stableFrequency:
+          type: integer
+        stableVoltage:
+          type: integer
+        seconds:
+          type: integer
+        window:
+          type: integer
     Settings:
       type: object
       properties:
+        autoTune:
+          type: string
+          enum: ['off', eco, balanced, performance]
+          description: StarMiner 601a runtime command. Send alone. Off pauses mining and retains manual settings.
         useFallbackStratum:
           type: number
           description: Forces the use the fallback stratum pool

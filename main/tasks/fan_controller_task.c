@@ -68,7 +68,12 @@ void FAN_CONTROLLER_task(void * pvParameters)
     TickType_t taskWakeTime = xTaskGetTickCount();
 
     while (1) {
-        if (nvs_config_get_bool(NVS_CONFIG_OVERHEAT_MODE)) {
+        AtState tuning = POWER_AUTOTUNE_status();
+        if (tuning.phase == AT_HALTED) {
+            update_fan_speed(GLOBAL_STATE, 100.0f, "AutoTune safety stop");
+        } else if (POWER_AUTOTUNE_busy()) {
+            update_fan_speed(GLOBAL_STATE, 70.0f, "AutoTune");
+        } else if (nvs_config_get_bool(NVS_CONFIG_OVERHEAT_MODE)) {
             update_fan_speed(GLOBAL_STATE, 100.0f, "Overheat");
         } else if (GLOBAL_STATE->SYSTEM_MODULE.mining_paused) {
             update_fan_speed(GLOBAL_STATE, 30.0f, "Paused");
