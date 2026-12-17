@@ -2,6 +2,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "global_state.h"
+#include "operations.h"
 #include "nvs_config.h"
 #include "vcore.h"
 #include "thermal.h"
@@ -122,6 +123,10 @@ static float at_manual_frequency;
 static uint16_t at_manual_voltage;
 static int64_t at_last_sample;
 static AtPoint at_applied;
+static int64_t stable_since;
+static bool recorded;
+static AtState daytime;
+static bool restore_day;
 
 AtState POWER_AUTOTUNE_status(void)
 {
@@ -262,6 +267,21 @@ static bool at_control(GlobalState *g, bool paused)
             return false;
         }
         at_begin(&at_state, command);
+        AtPoint recovered;
+        if (ops_take_saved(command,&recovered)) {
+            at_state.point=recovered;
+            at_state.phase=AT_ROLLBACK;
+            at_state.reason="Revalidating saved point";
+        }
+        restore_day=false;
+        recorded=false;
+        stable_since=0;
+        if (ops_quiet()) {
+            daytime=at_state;
+            restore_day=true;
+            at_state.point.mhz=450;
+            at_state.quiet=true;
+        }
         if (!at_apply(g, at_state.point)) at_halt(&at_state, "Failed to apply baseline");
     }
     if (at_state.phase == AT_IDLE) return false;
@@ -278,7 +298,41 @@ static bool at_control(GlobalState *g, bool paused)
                 at_halt(&at_state, "Electrical or thermal safety limit");
             } else if (now - at_last_sample >= 1000000) {
                 at_last_sample = now;
-                at_sample(&at_state, m);
+                OpsSettings config=ops_get();
+                AtPoint before=at_state.point;
+                AtPhase previous=at_state.phase;
+                bool quiet=ops_quiet();
+                if (quiet!=at_state.quiet && quiet) {
+                    daytime=at_state;
+                    restore_day=true;
+                    at_begin(&at_state,daytime.profile);
+                    at_state.quiet=true;
+                    at_state.point=(AtPoint){450,before.mv};
+                    at_state.reason="Quiet hours";
+                } else if (!quiet && restore_day && at_state.phase==AT_STABLE &&
+                           m.chip<60 && m.vr<80 && m.power<config.cap && m.fresh && m.rpm>=300) {
+                    at_state=daytime;
+                    restore_day=false;
+                    at_reset_window(&at_state);
+                    at_state.reason="Revalidating daytime profile";
+                } else {
+                    at_state.cap=config.cap;
+                    at_state.efficient=config.efficient;
+                    at_sample(&at_state,m);
+                }
+                bool moved=before.mhz!=at_state.point.mhz || before.mv!=at_state.point.mv;
+                if (moved || previous!=at_state.phase) {
+                    ops_trial(before,at_state.phase==AT_HALTED ? 0 : at_state.last_jth,at_state.reason);
+                    stable_since=0;
+                    recorded=false;
+                }
+                if (at_state.phase==AT_STABLE && !at_state.quiet && !recorded && !moved) {
+                    if (!stable_since) stable_since=now;
+                    if (now-stable_since >= 86400000000LL) {
+                        ops_save(at_state.profile,at_state.point);
+                        recorded=true;
+                    }
+                }
                 if (at_state.phase != AT_HALTED &&
                     (at_state.point.mhz != at_applied.mhz || at_state.point.mv != at_applied.mv) &&
                     !at_apply(g, at_state.point)) at_halt(&at_state, "Failed to apply tuning point");
@@ -341,6 +395,7 @@ void POWER_MANAGEMENT_task(void * pvParameters)
         power_management->chip_temp2_avg = Thermal_get_chip_temp2(GLOBAL_STATE);
 
         power_management->vr_temp = Power_get_vreg_temp(GLOBAL_STATE);
+        ops_tick(GLOBAL_STATE);
         if (at_control(GLOBAL_STATE, is_paused)) {
             VCORE_check_fault(GLOBAL_STATE);
             vTaskDelay(POLL_RATE / portTICK_PERIOD_MS);
@@ -453,6 +508,8 @@ void POWER_MANAGEMENT_task(void * pvParameters)
                                  ? GLOBAL_STATE-> DEVICE_CONFIG.family.asic.default_frequency_mhz
                                  : nvs_config_get_float(NVS_CONFIG_ASIC_FREQUENCY);
 
+        if (!GLOBAL_STATE->SELF_TEST_MODULE.is_active && POWER_AUTOTUNE_supported(GLOBAL_STATE) && ops_quiet())
+            asic_frequency=fminf(asic_frequency,450);
         if (core_voltage != last_core_voltage) {
             ESP_LOGI(TAG, "setting new vcore voltage to %umV", core_voltage);
             VCORE_set_voltage(GLOBAL_STATE, (double) core_voltage / 1000.0);

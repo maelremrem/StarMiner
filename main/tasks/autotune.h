@@ -14,7 +14,9 @@ typedef struct {
     AtPoint point, stable;
     bool has_stable;
     unsigned seconds, bad_samples;
-    float sum_hash, sum_error;
+    float sum_hash, sum_error, sum_watts, last_jth, best_jth, cap;
+    AtPoint best;
+    bool efficient, quiet;
     const char *reason;
 } AtState;
 typedef struct {
@@ -39,7 +41,7 @@ static inline bool at_point_valid(AtPoint p) {
 
 static inline void at_reset_window(AtState *s) {
     s->seconds = s->bad_samples = 0;
-    s->sum_hash = s->sum_error = 0;
+    s->sum_hash = s->sum_error = s->sum_watts = 0;
 }
 
 static inline void at_begin(AtState *s, AtProfile profile) {
@@ -79,7 +81,9 @@ static inline void at_sample(AtState *s, AtSample m) {
     bool invalid = !m.fresh || !isfinite(m.hash) || !isfinite(m.error)
         || !isfinite(m.actual) || fabsf(m.actual - s->point.mhz) > 5
         || fabsf(m.core - s->point.mv) > 80 || m.rpm < 300;
-    bool outside = m.chip > 65 || m.vr > 85 || m.power > at_power_limit(s->profile);
+    float limit=at_power_limit(s->profile);
+    if (s->cap>=18 && s->cap<limit) limit=s->cap;
+    bool outside = m.chip > 65 || m.vr > 85 || m.power > limit;
     if ((outside && s->has_stable &&
          (s->stable.mv > s->point.mv || s->stable.mhz > s->point.mhz)) ||
         (invalid && s->seconds >= 10 && s->has_stable && s->stable.mv > s->point.mv)) {
@@ -101,11 +105,17 @@ static inline void at_sample(AtState *s, AtSample m) {
     }
     s->sum_hash += m.hash;
     s->sum_error += m.error;
+    s->sum_watts += m.power;
     if (s->seconds < AT_WINDOW) return;
     if (s->sum_hash / (AT_WINDOW - AT_SETTLE) < s->point.mhz * 2.04f * 0.95f ||
         s->sum_error / (AT_WINDOW - AT_SETTLE) > 0.1f) {
         at_fail(s, "Stability window failed");
         return;
+    }
+    s->last_jth = 1000.0f*s->sum_watts/s->sum_hash;
+    if (!s->best_jth || s->last_jth < s->best_jth) {
+        s->best_jth = s->last_jth;
+        s->best = s->point;
     }
     s->stable = s->point;
     s->has_stable = true;
@@ -115,12 +125,17 @@ static inline void at_sample(AtState *s, AtSample m) {
         s->seconds = AT_SETTLE;
         return;
     }
-    if (s->point.mhz < at_max_mhz(s->profile)) {
+    if (s->point.mhz < (s->quiet ? 450 : at_max_mhz(s->profile))) {
         s->point.mhz += 25;
         s->reason = "Testing higher frequency";
     } else if (s->point.mv > 1060) {
         s->point.mv -= 10;
         s->reason = "Testing lower voltage";
+    } else if (s->efficient && !s->quiet && s->best_jth>0 &&
+               (s->best.mv!=s->point.mv || s->best.mhz!=s->point.mhz)) {
+        s->point=s->best;
+        s->phase=AT_ROLLBACK;
+        s->reason="Best measured J/TH";
     } else {
         s->phase = AT_STABLE;
         s->reason = "Search complete";

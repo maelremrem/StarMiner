@@ -1,4 +1,5 @@
 #include "pool_user.h"
+#include "operations.h"
 #include "setup_ble.h"
 
 #include <stdbool.h>
@@ -278,7 +279,12 @@ static esp_err_t setup_ble_apply_config(void)
                         setup_ble_state.written[SETUP_BLE_FIELD_POOL_USER] ||
                         setup_ble_state.written[SETUP_BLE_FIELD_POOL_PASSWORD];
 
+    if (pool_changed && ops_get().lock) {
+        setup_ble_set_status("ERROR_POOL_LOCKED");
+        return ESP_ERR_INVALID_STATE;
+    }
     if (pool_changed) {
+        ops_log("ble_pool_change");
         uint16_t pool_index = setup_ble_primary_pool_index();
         char *pool_json = nvs_config_get_string_indexed(NVS_CONFIG_POOL, pool_index);
         cJSON *root = NULL;

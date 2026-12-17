@@ -29,6 +29,7 @@
 #include "yyjson.h"
 #include "yyjson_utils.h"
 #include "global_state.h"
+#include "operations.h"
 #include "nvs_config.h"
 #include "system.h"
 #include "firmware_checksum.h"
@@ -1100,6 +1101,12 @@ static esp_err_t PATCH_update_settings(httpd_req_t * req)
     }
 
     cJSON *hostname_item = cJSON_GetObjectItem(root, "hostname");
+    bool sensitive = cJSON_GetObjectItem(root,"pools") || cJSON_GetObjectItem(root,"primaryPoolIndex") ||
+                     cJSON_GetObjectItem(root,"secondaryPoolIndex") || cJSON_GetObjectItem(root,"useFallbackStratum");
+    if (sensitive && !ops_authorize(req,root)) {
+        cJSON_Delete(root);
+        return ESP_OK;
+    }
     char *current_hostname = cJSON_IsString(hostname_item) ? nvs_config_get_string(NVS_CONFIG_HOSTNAME) : NULL;
     bool hostname_changed = cJSON_IsString(hostname_item) &&
                             (current_hostname == NULL || strcmp(current_hostname, hostname_item->valuestring) != 0);
@@ -1115,6 +1122,7 @@ static esp_err_t PATCH_update_settings(httpd_req_t * req)
         return ESP_OK;
     }
 
+    ops_log(sensitive ? "pool_changed" : "settings_changed");
     if (hostname_changed) {
         esp_err_t err = wifi_apply_hostname(hostname_item->valuestring);
         if (err != ESP_OK && err != ESP_ERR_ESP_NETIF_IF_NOT_READY) {
@@ -1270,7 +1278,9 @@ static esp_err_t PUT_system_pool(httpd_req_t *req)
         return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid pool configuration payload");
     }
 
+    if (!ops_authorize(req,root)) { cJSON_Delete(root); return ESP_OK; }
     update_pool_nvs(root, idx, GLOBAL_STATE);
+    ops_log("pool_changed");
     cJSON_Delete(root);
 
     SYSTEM_reload_pool_config(GLOBAL_STATE);
@@ -1306,7 +1316,9 @@ static esp_err_t DELETE_system_pool(httpd_req_t *req)
     }
 
     // Clear the slot in NVS
+    if (!ops_authorize(req,NULL)) return ESP_OK;
     nvs_config_set_string_indexed(NVS_CONFIG_POOL, idx, "");
+    ops_log("pool_deleted");
 
     // Reload in global state memory
     SYSTEM_load_pool_from_nvs(GLOBAL_STATE, idx);
@@ -1344,6 +1356,8 @@ static esp_err_t POST_mining_resume(httpd_req_t * req)
 {
     GlobalState *GLOBAL_STATE = (GlobalState *)httpd_get_global_user_ctx(req->handle);
 
+    if (POWER_AUTOTUNE_status().phase==AT_HALTED)
+        return HTTP_send_json_error(req,"409 Conflict","Stop AutoTune and check hardware first.");
     GLOBAL_STATE->SYSTEM_MODULE.mining_paused = false;
     ESP_LOGI(TAG, "Mining resumed by API request");
 
@@ -1849,6 +1863,8 @@ esp_err_t start_rest_server(GlobalState * GLOBAL_STATE)
         // CORS preflight
         { .uri = "/api/*",                         .method = HTTP_OPTIONS, .handler = handle_options_request },
 
+        { .uri = "/api/system/controls", .method = HTTP_GET, .handler = ops_http },
+        { .uri = "/api/system/controls", .method = HTTP_POST, .handler = ops_http },
         // System queries & telemetry
         { .uri = "/api/system/asic",               .method = HTTP_GET,     .handler = GET_system_asic },
         { .uri = "/api/system/firmware/checksum",  .method = HTTP_GET,     .handler = GET_system_firmware_checksum },

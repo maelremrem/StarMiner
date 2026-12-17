@@ -1,4 +1,5 @@
 #include "esp_log.h"
+#include "operations.h"
 #include "esp_err.h"
 #include "esp_check.h"
 #include "lvgl.h"
@@ -37,7 +38,7 @@ static void button_short_clicked_event_cb(lv_event_t *e)
 static void button_long_pressed_event_cb(lv_event_t *e)
 {
     ESP_LOGI(TAG, "Long button press detected");
-    button_long_pressed_fn();
+    if (!ops_confirm()) button_long_pressed_fn();
 }
 
 esp_err_t input_init(void (*button_short_clicked_cb)(void), void (*button_long_pressed_cb)(void))

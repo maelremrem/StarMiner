@@ -360,6 +360,9 @@ yyjson_mut_doc* system_api_get_full_doc(GlobalState * GLOBAL_STATE, const yyjson
         yyjson_mut_obj_add_uint(doc, tune, "stableVoltage", s.has_stable ? s.stable.mv : 0);
         yyjson_mut_obj_add_uint(doc, tune, "seconds", s.seconds);
         yyjson_mut_obj_add_uint(doc, tune, "window", AT_WINDOW);
+        yyjson_mut_obj_add_float(doc,tune,"bestJth",s.best_jth);
+        yyjson_mut_obj_add_uint(doc,tune,"bestMhz",s.best.mhz);
+        yyjson_mut_obj_add_uint(doc,tune,"bestMv",s.best.mv);
     }
     system_api_add_telemetry(doc, root, GLOBAL_STATE);
     system_api_add_config(doc, root, GLOBAL_STATE);
