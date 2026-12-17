@@ -27,9 +27,11 @@ configuration before flashing. Not intended for 5 V Gamma 601.
 | Performance | 525 MHz | 625 MHz | 27 W |
 
 All profiles start at 1150 mV, lower in 10 mV increments down to 1060 mV
-after increasing frequency by 25 MHz steps. Fan fixed to 70% during tuning
-and at a held result. Candidate test: 60 s stabilization + 120 s observations;
-minimum mean 95% of expected hashrate, mean ASIC error rate <= 0.1%.
+after increasing frequency by 25 MHz steps. During tuning and while holding the result,
+fan demand tracks both ASIC and regulator temperature, with a 55% floor
+(40% during quiet hours) and 100% on critical faults. Each candidate gets
+60 s of settling and 120 s of observation with a
+minimum of 95% of expected mean hashrate and mean ASIC errors at or below 0.1%.
 A validated point is short-term evidence only, not a 24-hour stability guarantee.
 
 Soft thresholds: 65°C ASIC, 85°C VRM, profile estimated power limit.
@@ -50,8 +52,12 @@ Requires mining, initialized counters and valid telemetry, manual settings in
 the saved settings. After a safety stop investigate temperatures, power and fan,
 then stop AutoTune and manually resume. The manual frequency/voltage in NVS are
 never overwritten by tuning; power cycle restores the previous manual settings.
-Trials and last validated point are RAM-only. Do not copy trial values into NVS
-until independently tested for 24 hours. Pool interruptions, update or manual
+The [Operations page](OPERATIONS.md) can tighten the profile power cap. By default
+a completed sweep revalidates the point with the lowest measured J/TH. A failed
+trial still uses the last safe point. After 24 continuous hours at a stable
+daytime point, the firmware can save one point per profile separately in NVS.
+Reusing it requires an explicit recall and a new validation. The trial log is
+volatile. Pool interruptions, update or manual
 configuration changes cancel the active tune and pause mining.
 
 API: PATCH /api/system with only {"autoTune":"eco"} (or "balanced",
@@ -71,4 +77,4 @@ ESP-IDF and AxeOS build via existing Build Firmware workflow. On physical hardwa
 verify actual board and adapter, recovery/pause, fan, thermal readings, voltage
 and current with a meter, all profiles, pool disconnect, API rejection,
 manual resume, reboot during a trial, and a 24h run. Do not ship an automatic
-OTA release before this validation. No pools, addresses or stratum code changed.
+OTA release before this validation. No pool or wallet values are supplied.

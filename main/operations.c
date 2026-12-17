@@ -140,11 +140,26 @@ uint32_t ops_challenge(void)
     return result;
 }
 
+static int64_t visible_since, last_visible;
+
+void ops_prompt(uint32_t token)
+{
+    int64_t now=esp_timer_get_time();
+    portENTER_CRITICAL(&mux);
+    if(!token || token!=code || now>=deadline || approved) visible_since=0;
+    else {
+        if(!visible_since || now-last_visible>1200000) visible_since=now;
+        last_visible=now;
+    }
+    portEXIT_CRITICAL(&mux);
+}
+
 bool ops_confirm(void)
 {
     int64_t now=esp_timer_get_time();
     portENTER_CRITICAL(&mux);
-    bool active=deadline>now;
+    bool active=deadline>now && !approved && visible_since && now-visible_since>=2000000 &&
+        now-last_visible<1200000;
     if(active) approved=true;
     portEXIT_CRITICAL(&mux);
     if(active) ops_log("physical_confirmation");
@@ -173,6 +188,7 @@ bool ops_authorize(httpd_req_t *req,const cJSON *body)
         memcpy(digest,hash,32);
         deadline=now+45000000;
         code=token;
+        visible_since=0;
         approved=false;
     }
     bool match=memcmp(digest,hash,32)==0;

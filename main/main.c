@@ -165,10 +165,12 @@ void app_main(void)
     
     if (system_init_ret == ESP_OK) {
         if (xTaskCreate(POWER_MANAGEMENT_task, "power management", 8192, (void *) &GLOBAL_STATE, 10, NULL) != pdPASS) {
+            system_init_ret=ESP_FAIL;
             ESP_LOGE(TAG, "Error creating power management task");
         }
         if (!GLOBAL_STATE.SELF_TEST_MODULE.is_active) {
             if (xTaskCreate(FAN_CONTROLLER_task, "fan_controller", 8192, (void *) &GLOBAL_STATE, 8, NULL) != pdPASS) {
+                system_init_ret=ESP_FAIL;
                 ESP_LOGE(TAG, "Error creating fan controller task");
             }
         }

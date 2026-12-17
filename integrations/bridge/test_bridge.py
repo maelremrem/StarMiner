@@ -53,6 +53,19 @@ class BridgeTest(unittest.TestCase):
         self.assertAlmostEqual(h["kwh"],21*10/3600000)
         self.assertNotIn("sensitive",str(h))
 
+    def test_operating_alerts(self):
+        self.info.update(temp=66)
+        self.poll(100)
+        self.poll(110)
+        self.info.update(temp=58,uptimeSeconds=350,expectedHashrate=1200,hashRate_1m=400)
+        self.poll(120)
+        self.info.update(poolsUnavailable=True)
+        self.poll(130)
+        self.info.update(miningPaused=True)
+        self.poll(140)
+        self.assertEqual([x["event_type"] for x in b.history(self.db,1,145)["events"]],
+                         ["paused","pool_unavailable","low_hashrate","thermal_warning"])
+
     def test_discovery(self):
         with patch.object(b,"CONTROL",False):
             self.assertFalse(any(k=="button" for k,_,_ in b.discovery()))

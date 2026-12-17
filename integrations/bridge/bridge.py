@@ -27,10 +27,11 @@ FIELDS = {
     "fanspeed": "%", "sharesAccepted": "", "sharesRejected": "", "bestDiff": "",
     "blockFound": "", "actualFrequency": "MHz", "coreVoltageActual": "mV", "errorPercentage": "%",
     "networkDifficulty": "", "uptimeSeconds": "s", "profile": "", "phase": "", "status": "",
-    "quiet": "", "update": "", "blockHeight": "", "isUsingFallbackStratum": ""
+    "quiet": "", "poolsUnavailable": "", "update": "", "blockHeight": "", "isUsingFallbackStratum": ""
 }
 COMMANDS = ("pause", "resume", "restart", "eco", "balanced", "performance", "off", "quiet_on", "quiet_off", "check")
-EVENTS = ["block_found", "new_record", "pool_changed", "fault", "recovered", "offline", "online", "update"]
+EVENTS = ["block_found", "new_record", "pool_changed", "fault", "recovered", "offline", "online", "update",
+          "paused", "pool_unavailable", "thermal_warning", "low_hashrate", "running"]
 commands = queue.Queue(16)
 latest = {}
 mqtt = None
@@ -132,8 +133,17 @@ def ingest(db, info, now):
     state = {k: info.get(k, 0) for k in FIELDS}
     at = info.get("autoTune", {})
     boot = int(info["bootId"])
-    status = ("fault" if info.get("hardware_fault") or info.get("power_fault") or at.get("phase") == "halted"
-              or info.get("overheat_mode") else "paused" if info.get("miningPaused") else "running")
+    status = "running"
+    if info.get("hardware_fault") or info.get("power_fault") or at.get("phase") == "halted" or info.get("overheat_mode"):
+        status = "fault"
+    elif info.get("miningPaused"):
+        status = "paused"
+    elif info.get("poolsUnavailable"):
+        status = "pool_unavailable"
+    elif state["temp"] >= 65 or state["vrTemp"] >= 85:
+        status = "thermal_warning"
+    elif state["uptimeSeconds"] >= 300 and state["hashRate_1m"] < 0.7*info.get("expectedHashrate",0):
+        status = "low_hashrate"
     state.update(status=status, quiet=bool(info["quietActive"]), profile=at.get("profile", "off"),
                  phase=at.get("phase", "idle"), update=latest.get("update", "unknown"),
                  efficiency=round(1000*state["power"]/state["hashRate"], 3) if state["hashRate"] else 0)
@@ -157,8 +167,10 @@ def ingest(db, info, now):
         events.append(("new_record", str(state["bestDiff"]), {"difficulty": state["bestDiff"]}))
     if old and old["pool"] != fingerprint:
         events.append(("pool_changed", str(now), {}))
-    if old and (old["status"] == "fault") != (status == "fault"):
-        events.append(("fault" if status == "fault" else "recovered", str(now), {}))
+    if old.get("status", "running") != status:
+        kind = "recovered" if old.get("status") == "fault" and status == "running" else status
+        events.append((kind, str(now), {"previous":old.get("status","unknown"),
+                                       "temp":state["temp"],"vrTemp":state["vrTemp"]}))
     with db:
         for kind, ident, detail in events:
             eid = f"{DEVICE}-{kind}-{ident}"

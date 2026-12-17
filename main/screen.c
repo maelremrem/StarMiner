@@ -704,6 +704,10 @@ static void screen_update_cb(lv_timer_t * timer)
         inactive_time>=BUTTON_WAKE_MS && !is_identify_mode && !module->show_new_block) enable_display=false;
     uint32_t challenge=ops_challenge();
     display_on(enable_display || challenge);
+    if (!challenge || module->show_new_block || is_identify_mode || module->ap_enabled ||
+        !module->is_connected || module->is_firmware_update || module->asic_status ||
+        GLOBAL_STATE->SELF_TEST_MODULE.is_active || module->overheat_mode)
+        ops_prompt(0);
 
     if (GLOBAL_STATE->SELF_TEST_MODULE.is_active) {
         SelfTestModule * self_test = &GLOBAL_STATE->SELF_TEST_MODULE;
@@ -771,9 +775,10 @@ static void screen_update_cb(lv_timer_t * timer)
     }
 
     static bool prompt;
-    if (challenge && !module->show_new_block) {
-        screen_show(SCR_STATS);
-        lv_label_set_text_fmt(stats_difficulty_label,"BOOT %06lu",(unsigned long)challenge);
+    if (challenge && !module->show_new_block && !is_identify_mode) {
+        bool shown=screen_show(SCR_STATS);
+        lv_label_set_text_fmt(stats_difficulty_label,"#%06lu",(unsigned long)challenge);
+        ops_prompt(shown ? challenge : 0);
         prompt=true;
         return;
     }

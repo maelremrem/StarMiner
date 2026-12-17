@@ -789,6 +789,9 @@ components:
               description: Hashrate register value per ASIC
               items:
                 $ref: '#/components/schemas/HashrateMonitorAsic'
+        poolsUnavailable:
+          type: boolean
+          description: No configured pool is reachable
         miningPaused:
           type: boolean
           description: Whether mining is currently paused

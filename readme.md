@@ -15,6 +15,8 @@ StarMiner ESP-Miner is a firmware fork for StarMiner, a DC 12V Bitaxe-derived op
 
 For stock Bitaxe hardware, use the upstream [ESP-Miner releases](https://github.com/bitaxeorg/ESP-Miner/releases/latest) and upstream [factory image flashing instructions](https://github.com/bitaxeorg/ESP-Miner/blob/master/flashing.md). For StarMiner DC 12V boards, build and flash images from this fork with the matching `config-601a.csv` file.
 
+See [Operations](OPERATIONS.md) for AxeOS controls, the optional MQTT and history service, update signing and rollback prerequisites. Read the [601a AutoTune limits](AUTOTUNE.md) before testing.
+
 ### Pool setup and updates
 
 This branch ports [StarMiner PR 2](https://github.com/ustarminer/StarMiner/pull/2) at `3570c9e` with the ESP-Miner base at `bb4fd0c`. Build with ESP-IDF v6.0.2 and Node 24. Use `configs/config-601a.csv` for the StarMiner 601a. The compatibility file `config-601a-spoof.csv` reports a different board ID and is excluded from factory releases. Do not select it for a stock 601.

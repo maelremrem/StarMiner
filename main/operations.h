@@ -13,6 +13,7 @@ void ops_init(void);
 OpsSettings ops_get(void);
 void ops_clock_ready(void);
 bool ops_quiet(void);
+void ops_prompt(uint32_t token);
 bool ops_confirm(void);
 uint32_t ops_challenge(void);
 bool ops_authorize(httpd_req_t *req, const cJSON *body);
