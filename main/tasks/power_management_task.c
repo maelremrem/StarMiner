@@ -244,7 +244,10 @@ static bool at_control(GlobalState *g, bool paused)
         return false;
     }
     int64_t now = esp_timer_get_time();
+    AtPhase initial_phase=at_state.phase;
     if (command > AT_OFF && at_state.phase == AT_IDLE) {
+        AtPoint recovered;
+        bool revalidate=ops_take_saved(command,&recovered);
         at_manual_frequency = nvs_config_get_float(NVS_CONFIG_ASIC_FREQUENCY);
         at_manual_voltage = nvs_config_get_u16(NVS_CONFIG_ASIC_VOLTAGE);
         AtPoint manual = { 0, at_manual_voltage };
@@ -261,14 +264,14 @@ static bool at_control(GlobalState *g, bool paused)
             return false;
         }
         AtSample m = at_read(g, now);
-        if (at_hard_fault(m) || !m.fresh || m.rpm < 300) {
+        if (at_hard_fault(m) || !m.fresh || !isfinite(m.rpm) || m.rpm < 300 ||
+            m.chip > 65 || m.vr > 85) {
             at_state.reason = "Cannot start: unsafe or missing telemetry";
             at_publish();
             return false;
         }
         at_begin(&at_state, command);
-        AtPoint recovered;
-        if (ops_take_saved(command,&recovered)) {
+        if (revalidate) {
             at_state.point=recovered;
             at_state.phase=AT_ROLLBACK;
             at_state.reason="Revalidating saved point";
@@ -302,15 +305,18 @@ static bool at_control(GlobalState *g, bool paused)
                 AtPoint before=at_state.point;
                 AtPhase previous=at_state.phase;
                 bool quiet=ops_quiet();
+                bool measured=false;
                 if (quiet!=at_state.quiet && quiet) {
                     daytime=at_state;
                     restore_day=true;
                     at_begin(&at_state,daytime.profile);
                     at_state.quiet=true;
-                    at_state.point=(AtPoint){450,before.mv};
+                    at_state.point=(AtPoint){before.mhz<450 ? before.mhz : 450,before.mv};
                     at_state.reason="Quiet hours";
                 } else if (!quiet && restore_day && at_state.phase==AT_STABLE &&
-                           m.chip<60 && m.vr<80 && m.power<config.cap && m.fresh && m.rpm>=300) {
+                           m.chip<60 && m.vr<80 && m.power<fminf(config.cap,at_power_limit(daytime.profile)) &&
+                           m.fresh && isfinite(m.rpm) && m.rpm>=300 && isfinite(m.error) && m.error<=0.1f &&
+                           isfinite(m.hash) && m.hash>=before.mhz*2.04f*0.95f) {
                     at_state=daytime;
                     restore_day=false;
                     at_reset_window(&at_state);
@@ -319,10 +325,13 @@ static bool at_control(GlobalState *g, bool paused)
                     at_state.cap=config.cap;
                     at_state.efficient=config.efficient;
                     at_sample(&at_state,m);
+                    measured=at_state.has_stable && at_state.stable.mhz==before.mhz &&
+                        at_state.stable.mv==before.mv && at_state.phase!=AT_HALTED;
                 }
                 bool moved=before.mhz!=at_state.point.mhz || before.mv!=at_state.point.mv;
                 if (moved || previous!=at_state.phase) {
-                    ops_trial(before,at_state.phase==AT_HALTED ? 0 : at_state.last_jth,at_state.reason);
+                    if(at_state.phase!=AT_HALTED)
+                        ops_trial(before,measured ? at_state.last_jth : 0,measured ? "validated" : at_state.reason);
                     stable_since=0;
                     recorded=false;
                 }
@@ -339,6 +348,8 @@ static bool at_control(GlobalState *g, bool paused)
             }
         }
     }
+    if (at_state.phase==AT_HALTED && initial_phase!=AT_HALTED)
+        ops_trial(at_state.point,0,at_state.reason);
     at_publish();
     if (at_state.phase == AT_HALTED) {
         sys->mining_paused = true;

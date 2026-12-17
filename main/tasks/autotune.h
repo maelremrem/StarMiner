@@ -79,7 +79,7 @@ static inline void at_sample(AtState *s, AtSample m) {
     if (s->phase != AT_TESTING && s->phase != AT_ROLLBACK && s->phase != AT_STABLE) return;
     if (at_hard_fault(m)) { at_halt(s, "Electrical or thermal safety limit"); return; }
     bool invalid = !m.fresh || !isfinite(m.hash) || !isfinite(m.error)
-        || !isfinite(m.actual) || fabsf(m.actual - s->point.mhz) > 5
+        || !isfinite(m.rpm) || !isfinite(m.actual) || fabsf(m.actual - s->point.mhz) > 5
         || fabsf(m.core - s->point.mv) > 80 || m.rpm < 300;
     float limit=at_power_limit(s->profile);
     if (s->cap>=18 && s->cap<limit) limit=s->cap;
@@ -121,6 +121,7 @@ static inline void at_sample(AtState *s, AtSample m) {
     s->has_stable = true;
     if (s->phase == AT_ROLLBACK || s->phase == AT_STABLE) {
         s->phase = AT_STABLE;
+        s->reason = "Stable";
         at_reset_window(s);
         s->seconds = AT_SETTLE;
         return;

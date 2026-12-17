@@ -57,3 +57,18 @@ jobs:
         name: esp-miner.bin
         path: ./build/esp-miner.bin
 
+
+  mqtt-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@v6
+    - name: Test discovery and delivery with a local MQTT broker
+      run: |
+        python3 -m pip install paho-mqtt==2.1.0
+        sudo apt-get update -qq
+        sudo apt-get install -y --no-install-recommends mosquitto
+        mosquitto -p 18885 &
+        broker=$!
+        trap 'kill "$broker"' EXIT
+        python3 integrations/bridge/mqtt_smoke.py

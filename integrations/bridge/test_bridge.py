@@ -10,27 +10,37 @@ class BridgeTest(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.info = {"blockFound":2, "bestDiff":100, "hashRate":1200,"power":21,
                      "pools":[{"stratumUser":"sensitive","stratumPassword":"password"}]}
-        self.ops = {"bootId":1, "quietActive":False}
+        self.info.update(bootId=1, quietActive=False, candidateCount=2, candidateHeight=500, candidateDifficulty=222)
 
     def poll(self,t):
-        return b.ingest(self.db,self.info,self.ops,t)
+        return b.ingest(self.db,self.info,t)
 
     def test_baseline_and_reboot(self):
         s=self.poll(100)
         self.assertEqual(s["efficiency"],17.5)
         self.assertNotIn("sensitive",str(s))
-        self.info["blockFound"]=3
+        self.info["candidateCount"]=3
         self.poll(110)
         self.poll(120)
-        self.ops["bootId"]=2
-        self.info["blockFound"]=0
+        self.info["bootId"]=2
+        self.info["candidateCount"]=0
         self.poll(130)
-        self.info["blockFound"]=1
+        self.info["candidateCount"]=1
         self.poll(140)
         e=b.history(self.db,1,145)["events"]
         self.assertEqual(len(e),2)
         self.assertNotEqual(e[0]["id"],e[1]["id"])
         self.assertTrue(all(x["event_type"]=="block_found" for x in e))
+
+    def test_display_updates_do_not_generate_events(self):
+        self.poll(100)
+        self.info["blockFound"]=30
+        self.poll(110)
+        self.assertFalse(b.history(self.db,1,111)["events"])
+        self.info.update(candidateCount=3,blockHeight=501)
+        self.poll(120)
+        record=b.history(self.db,1,125)["events"][0]
+        self.assertEqual((record["height"],record["difficulty"]),(500,222))
 
     def test_changes_and_outages(self):
         self.poll(100)
@@ -53,7 +63,7 @@ class BridgeTest(unittest.TestCase):
 
     def test_delivery(self):
         self.poll(100)
-        self.info["blockFound"]=3
+        self.info["candidateCount"]=3
         self.poll(110)
         with patch.object(b,"notify") as notify:
             b.drain(self.db)

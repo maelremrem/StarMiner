@@ -21,7 +21,25 @@ static OpsSettings settings = {.start=1320,.end=420,.cap=27,.efficient=1};
 static AtPoint saved[4];
 static atomic_int recall;
 static atomic_bool synced, night;
-static uint32_t boot_id;
+static CandidateStatus candidates;
+
+void ops_candidate(int height, double difficulty)
+{
+    portENTER_CRITICAL(&mux);
+    candidates.count++;
+    candidates.height=height;
+    candidates.difficulty=difficulty;
+    portEXIT_CRITICAL(&mux);
+    ops_log("block_found");
+}
+
+CandidateStatus ops_candidates(void)
+{
+    portENTER_CRITICAL(&mux);
+    CandidateStatus copy=candidates;
+    portEXIT_CRITICAL(&mux);
+    return copy;
+}
 static uint8_t digest[32];
 static int64_t deadline;
 static bool approved, unavailable;
@@ -57,7 +75,7 @@ static bool persist(const char *name, const void *value, size_t size)
 
 void ops_init(void)
 {
-    boot_id=esp_random();
+    candidates.boot=esp_random();
     nvs_handle_t h;
     esp_err_t err=nvs_open("operation",NVS_READWRITE,&h);
     if(err==ESP_OK){
@@ -267,7 +285,7 @@ esp_err_t ops_http(httpd_req_t *req)
     cJSON_AddBoolToObject(root,"quietActive",night);
     cJSON_AddBoolToObject(root,"clockReady",synced);
     cJSON_AddBoolToObject(root,"signedUpdates",ota_trust_enabled());
-    cJSON_AddNumberToObject(root,"bootId",boot_id);
+    cJSON_AddNumberToObject(root,"bootId",ops_candidates().boot);
     cJSON_AddNumberToObject(root,"confirmation",ops_challenge());
     cJSON_AddBoolToObject(root,"storageError",unavailable);
     cJSON *history=cJSON_AddArrayToObject(root,"journal");

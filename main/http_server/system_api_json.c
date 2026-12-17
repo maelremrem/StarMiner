@@ -7,6 +7,7 @@
 #include "esp_system.h"
 #include "esp_heap_caps.h"
 #include "global_state.h"
+#include "operations.h"
 #include "system_api_json.h"
 #include "system.h"
 #include "nvs_config.h"
@@ -80,6 +81,12 @@ static void system_api_add_telemetry(yyjson_mut_doc *doc, yyjson_mut_val *root, 
     yyjson_mut_obj_add_uint(doc, root, "workReceived", g->SYSTEM_MODULE.work_received);
 
     // Dynamic Block Info
+    CandidateStatus events=ops_candidates();
+    yyjson_mut_obj_add_uint(doc, root, "bootId", events.boot);
+    yyjson_mut_obj_add_bool(doc, root, "quietActive", ops_quiet());
+    yyjson_mut_obj_add_uint(doc, root, "candidateCount", events.count);
+    yyjson_mut_obj_add_int(doc, root, "candidateHeight", events.height);
+    yyjson_mut_obj_add_real(doc, root, "candidateDifficulty", isfinite(events.difficulty) ? events.difficulty : 0);
     yyjson_mut_obj_add_uint(doc, root, "blockFound", g->SYSTEM_MODULE.block_found);
     yyjson_mut_obj_add_bool(doc, root, "showNewBlock", g->SYSTEM_MODULE.show_new_block);
     yyjson_mut_obj_add_int(doc, root, "blockHeight", g->block_height);

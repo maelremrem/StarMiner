@@ -23,6 +23,7 @@
 #include "esp_heap_caps.h"
 
 #include "global_state.h"
+#include "operations.h"
 #include "system.h"
 #include "connect.h"
 #include "nvs_config.h"
@@ -650,6 +651,7 @@ void SYSTEM_notify_found_nonce(GlobalState * GLOBAL_STATE, double diff, bool is_
     SystemModule * module = &GLOBAL_STATE->SYSTEM_MODULE;
 
     if (is_block) {
+        ops_candidate(GLOBAL_STATE->block_height,diff);
         module->block_found++;
         module->show_new_block = true;
         ESP_LOGI(TAG, "FOUND BLOCK!!!!!!!!!!!!!!!!!!!!!! diff: %f (count: %d)", diff, module->block_found);

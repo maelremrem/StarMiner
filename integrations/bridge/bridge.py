@@ -99,6 +99,9 @@ def connect():
             uid = DEVICE + "_" + key
             topic = "homeassistant/" + kind + "/" + uid + "/config"
             client.publish(topic, json.dumps(payload | {"unique_id": uid}), qos=1, retain=True)
+        if not CONTROL:
+            for key in COMMANDS:
+                client.publish(f"homeassistant/button/{DEVICE}_{key}/config", "", qos=1, retain=True)
         if CONTROL:
             client.subscribe(TOPIC + "/command", qos=0)
 
@@ -125,13 +128,13 @@ def db_open(path):
     return db
 
 
-def ingest(db, info, ops, now):
+def ingest(db, info, now):
     state = {k: info.get(k, 0) for k in FIELDS}
     at = info.get("autoTune", {})
-    boot = int(ops["bootId"])
+    boot = int(info["bootId"])
     status = ("fault" if info.get("hardware_fault") or info.get("power_fault") or at.get("phase") == "halted"
               or info.get("overheat_mode") else "paused" if info.get("miningPaused") else "running")
-    state.update(status=status, quiet=bool(ops["quietActive"]), profile=at.get("profile", "off"),
+    state.update(status=status, quiet=bool(info["quietActive"]), profile=at.get("profile", "off"),
                  phase=at.get("phase", "idle"), update=latest.get("update", "unknown"),
                  efficiency=round(1000*state["power"]/state["hashRate"], 3) if state["hashRate"] else 0)
     if any(not math.isfinite(float(state[k])) for k in FIELDS if k not in ("status", "phase", "profile", "update")):
@@ -141,12 +144,15 @@ def ingest(db, info, ops, now):
              for p in (info.get("pools") or [])]
     fingerprint = hashlib.sha256(json.dumps([pools, info.get("primaryPoolIndex"),
                                              info.get("secondaryPoolIndex"), state["isUsingFallbackStratum"]]).encode()).hexdigest()
-    count = int(info["blockFound"])
+    count = int(info["candidateCount"])
     prev = int(old["count"]) if old.get("boot") == str(boot) else 0
     events = []
     if count > prev and old:
         for i in range(max(prev+1, count-31), count+1):
-            events.append(("block_found", f"{boot}-{i}", {"count": i, "height": state["blockHeight"]}))
+            detail = {"count": i, "boot": boot}
+            if i == count:
+                detail.update(height=info["candidateHeight"], difficulty=info["candidateDifficulty"])
+            events.append(("block_found", f"{boot}-{i}", detail))
     if old and int(state["bestDiff"]) > int(old["best"]):
         events.append(("new_record", str(state["bestDiff"]), {"difficulty": state["bestDiff"]}))
     if old and old["pool"] != fingerprint:
@@ -248,9 +254,8 @@ def main():
             except Exception:
                 publish("ack", {"command":name,"accepted":False})
         try:
-            ops = send(BASE+"/api/system/controls")
             info = send(BASE+"/api/system/info")
-            latest = ingest(db,info,ops,int(time.time())) | {"up":1}
+            latest = ingest(db,info,int(time.time())) | {"up":1}
             publish("state",latest)
             publish("availability","online",True)
             if failures>=3:

@@ -722,6 +722,18 @@ components:
           description: Active block signaling (e.g., BIP-110)
           items:
             type: string
+        bootId:
+          type: integer
+          format: int64
+        quietActive:
+          type: boolean
+        candidateCount:
+          type: integer
+          description: Local block candidates detected by mining since boot
+        candidateHeight:
+          type: integer
+        candidateDifficulty:
+          type: number
         blockFound:
           type: number
           description: Number of blocks found
