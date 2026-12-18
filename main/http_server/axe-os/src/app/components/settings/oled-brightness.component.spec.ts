@@ -1,0 +1,61 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { OledBrightnessComponent } from './oled-brightness.component';
+
+describe('OLED brightness', () => {
+  let page: OledBrightnessComponent;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [OledBrightnessComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()]
+    });
+    const fixture = TestBed.createComponent(OledBrightnessComponent);
+    page = fixture.componentInstance;
+    http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+  });
+
+  afterEach(() => http.verify());
+
+  it('loads the persisted value and only sends a brightness command', () => {
+    http.expectOne('/api/system/controls').flush({oledBrightness: 35, oledBrightnessSupported: true});
+    expect(page.brightness).toBe(35);
+    page.save();
+    http.expectNone('/api/system/controls');
+    page.brightness = 75;
+    page.save();
+    page.save();
+    const req = http.expectOne('/api/system/controls');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({oledBrightness: 75});
+    req.flush({});
+    expect(page.saved).toBe(75);
+    expect(page.saving).toBeFalse();
+  });
+
+  it('does not send unsupported or invalid settings', () => {
+    http.expectOne('/api/system/controls').flush({oledBrightness: 50, oledBrightnessSupported: false});
+    page.brightness = 80;
+    page.save();
+    http.expectNone('/api/system/controls');
+    page.supported = true;
+    for (const value of [0, 101, 12.5, NaN]) {
+      page.brightness = value;
+      page.save();
+    }
+    http.expectNone('/api/system/controls');
+  });
+
+  it('retains the saved value after a rejected write', () => {
+    http.expectOne('/api/system/controls').flush({oledBrightness: 35, oledBrightnessSupported: true});
+    page.brightness = 90;
+    page.save();
+    http.expectOne('/api/system/controls').flush({}, {status: 500, statusText: 'Error'});
+    expect(page.saved).toBe(35);
+    expect(page.saving).toBeFalse();
+    expect(page.error).toBeTruthy();
+  });
+});

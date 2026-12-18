@@ -33,6 +33,32 @@ describe('Operations', () => {
     expect(page.time('start')).toBe('22:00');
   });
 
+  it('exports only whitelisted diagnostic fields and uses the same temperature colors as the dashboard', async () => {
+    const reading=page.refresh();
+    http.expectOne('/api/system/controls').flush({
+      settings, confirmation:123456, bootId:42, oledBrightness:35,
+      journal:[{event:'private data'}]
+    });
+    http.expectOne('/api/system/info').flush({
+      version:'1.0.0',ASICModel:'BM1370',vrTemp:62,power:22,ssid:'private ssid',
+      hostname:'private host',macAddr:'private mac',ipv4:'private ip',stratumUser:'private wallet',
+      pools:[{url:'private pool',password:'private password'}],
+      autoTune:{profile:'eco',phase:'stable',reason:'private reason',bestJth:16}
+    });
+    await reading;
+    const report=JSON.stringify(page.diagnosticSnapshot());
+    expect(report).toContain('"vrTemp":62');
+    expect(report).toContain('"oledBrightness":35');
+    expect(report).toContain('"bestJth":16');
+    expect(report).not.toContain('private');
+    expect(report).not.toContain('confirmation');
+    expect(report).not.toContain('bootId');
+    page.metric=4;
+    expect(page.historyColor).toBe('#ef4444');
+    page.metric=3;
+    expect(page.historyColor).toBe('#f59e0b');
+  });
+
   it('preserves edits while polling a device', async () => {
     page.dirty=true;
     page.cfg={cap:18};

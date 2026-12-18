@@ -23,6 +23,12 @@ export const CHART_LABELS = {
 
 export type ChartMetric = keyof typeof CHART_LABELS;
 
+export const TEMPERATURE_CHART_COLORS: Partial<Record<ChartMetric, string>> = {
+  asicTemp: '#f59e0b',
+  asicTemp2: '#0ea5e9',
+  vrTemp: '#ef4444'
+};
+
 export const CHART_LABEL_TO_METRIC: Record<string, ChartMetric> = Object.fromEntries(
   Object.entries(CHART_LABELS).map(([k, v]) => [v, k as ChartMetric])
 );

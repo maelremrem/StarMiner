@@ -1,5 +1,10 @@
 const fr = (localStorage.getItem('axe-language') || navigator.language).startsWith('fr');
 const labels: Record<string,string> = {
+  "OLED brightness": "Luminosité OLED",
+  "Applies while the display is awake. No restart required.": "S’applique lorsque l’écran est allumé, sans redémarrage.",
+  "OLED brightness saved.": "Luminosité OLED enregistrée.",
+  "Could not load OLED settings.": "Impossible de charger les réglages OLED.",
+  "Could not save OLED brightness.": "Impossible d’enregistrer la luminosité OLED.",
   "Dashboard": "Tableau de bord",
   "Operations": "Pilotage",
   "Scoreboard": "Records",
