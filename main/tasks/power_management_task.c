@@ -418,6 +418,16 @@ void POWER_MANAGEMENT_task(void * pvParameters)
     PowerManagementModule * power_management = &GLOBAL_STATE->POWER_MANAGEMENT_MODULE;
     SystemModule * sys_module = &GLOBAL_STATE->SYSTEM_MODULE;
 
+    if (ops_recovery()) {
+        mining_emergency_stop(GLOBAL_STATE);
+        for (;;) {
+            sys_module->mining_paused=true;
+            power_management->voltage=Power_get_input_voltage(GLOBAL_STATE);
+            power_management->vr_temp=Power_get_vreg_temp(GLOBAL_STATE);
+            VCORE_check_fault(GLOBAL_STATE);
+            vTaskDelay(pdMS_TO_TICKS(1000));
+        }
+    }
     POWER_MANAGEMENT_init_frequency(GLOBAL_STATE);
     
     float last_asic_frequency = power_management->frequency_value;

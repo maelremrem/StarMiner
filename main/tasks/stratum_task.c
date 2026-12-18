@@ -66,9 +66,10 @@ static void stratum_heartbeat_task(void *pvParameters)
 {
     GlobalState *gs = (GlobalState *)pvParameters;
 
+    int confirmed=-1;
     while (1) {
         // Wait for periodic heartbeat or immediate wake-up via stratum_trigger_heartbeat_check()
-        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(HEARTBEAT_INTERVAL_MS));
+        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(HEARTBEAT_INTERVAL_MS))) confirmed=-1;
 
         if (!gs) continue;
 
@@ -79,14 +80,21 @@ static void stratum_heartbeat_task(void *pvParameters)
             uint16_t prim_idx = gs->SYSTEM_MODULE.primary_pool_index;
             const char *url = gs->SYSTEM_MODULE.pools[prim_idx].url;
             ESP_LOGI(TAG, "Heartbeat: probing primary pool %u (%s)...", prim_idx, url ? url : "unknown");
-            if (stratum_probe_pool(gs, prim_idx)) {
+            if (stratum_probe_pool(gs, prim_idx) && gs->SYSTEM_MODULE.is_using_fallback &&
+                !gs->SYSTEM_MODULE.use_fallback_stratum && gs->SYSTEM_MODULE.primary_pool_index==prim_idx) {
+                if (confirmed!=prim_idx) {
+                    confirmed=prim_idx;
+                    continue;
+                }
+                confirmed=-1;
                 ESP_LOGI(TAG, "Primary pool %u is back online! Switching from fallback.", prim_idx);
                 gs->SYSTEM_MODULE.is_using_fallback = false;
                 stratum_request_reconnect();
             } else {
+                confirmed=-1;
                 ESP_LOGI(TAG, "Heartbeat: primary pool %u is still offline", prim_idx);
             }
-        }
+        } else confirmed=-1;
     }
 }
 

@@ -70,6 +70,18 @@ describe('OLED brightness', () => {
     expect(page.studioSaved).toBe(page.studioJson);
   });
 
+  it('accepts a 32 by 16 bitmap or a reset only', () => {
+    http.expectOne('/api/system/controls').flush({oledBrightness:35,oledBrightnessSupported:true});
+    page.saveLogo('abcd');
+    http.expectNone('/api/system/controls');
+    page.saveLogo('a'.repeat(128));
+    http.expectOne('/api/system/controls').flush({});
+    expect(page.hasLogo).toBeTrue();
+    page.saveLogo('');
+    http.expectOne('/api/system/controls').flush({});
+    expect(page.hasLogo).toBeFalse();
+  });
+
   it('retains the saved value after a rejected write', () => {
     http.expectOne('/api/system/controls').flush({oledBrightness: 35, oledBrightnessSupported: true});
     page.brightness = 90;

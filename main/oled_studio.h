@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
-#define OLED_PAGE_MASK 127U
+#define OLED_PAGE_MASK 255U
 #define OLED_GRAPH_POINTS 16
 
 typedef struct {

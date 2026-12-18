@@ -31,6 +31,7 @@ typedef enum {
     SCR_HASH_GRAPH,
     SCR_ASIC_GRAPH,
     SCR_VR_GRAPH,
+    SCR_AXEOS,
     MAX_SCREENS,
 } screen_t;
 
@@ -59,7 +60,7 @@ static uint8_t osmu_logo_inverted_map[OSMU_LOGO_INVERTED_SIZE];
 static bool inverted_logos_ready;
 
 static lv_obj_t * screens[MAX_SCREENS];
-static int delays_ms[MAX_SCREENS] = {0, 0, 0, 0, 0, 1000, 3000, 3000, 10000, 10000, 10000, 10000, 10000, 10000, 10000};
+static int delays_ms[MAX_SCREENS] = {0, 0, 0, 0, 0, 1000, 3000, 3000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000};
 
 static int current_screen_time_ms;
 static int current_screen_delay_ms;
@@ -407,7 +408,19 @@ static lv_obj_t * create_scr_bitaxe_logo(const char * name, const char * board_v
     lv_obj_t * scr = lv_obj_create(NULL);
     apply_screen_padding(scr);
 
-    if (is_large_display()) {
+    uint8_t bits[64];
+    if (display_brightness_supported() && ops_boot_logo(bits)) {
+        static uint16_t pixels[512];
+        static const lv_image_dsc_t logo = {
+            .header={.magic=LV_IMAGE_HEADER_MAGIC,.cf=LV_COLOR_FORMAT_RGB565,.w=32,.h=16,.stride=64},
+            .data_size=sizeof(pixels),.data=(const uint8_t *)pixels
+        };
+        for(unsigned i=0;i<512;i++) pixels[i]=(bits[i/8] & (128U>>(i%8))) ? 0xffff : 0;
+        lv_obj_t *img=lv_image_create(scr);
+        lv_image_set_src(img,&logo);
+        lv_obj_center(img);
+        return scr;
+    } else if (is_large_display()) {
         lv_obj_t *img = lv_img_create(scr);
         lv_img_set_src(img, &bitaxe_logo_large);
         lv_obj_align(img, LV_ALIGN_CENTER, -42, -8);
@@ -546,10 +559,34 @@ static bool graph_supported(void)
         lv_display_get_vertical_resolution(NULL)>=32;
 }
 
+static lv_obj_t *axe_qr;
+static char qr_ip[16];
+
+static void update_axe_qr(SystemModule *module)
+{
+    if(!axe_qr) return;
+    const char *ip=module->ip_addr_str;
+    size_t n=strnlen(ip,sizeof(qr_ip));
+    if(!module->is_connected || !n || n>=sizeof(qr_ip) || strspn(ip,"0123456789.")!=n ||
+       !strcmp(ip,"0.0.0.0")){
+        qr_ip[0]=0;
+        lv_obj_add_flag(axe_qr,LV_OBJ_FLAG_HIDDEN);
+        return;
+    }
+    if(!strcmp(qr_ip,ip)) return;
+    char url[24]="http://";
+    memcpy(url+7,ip,n+1);
+    if(lv_qrcode_update(axe_qr,url,n+7)==LV_RESULT_OK){
+        memcpy(qr_ip,ip,n+1);
+        lv_obj_remove_flag(axe_qr,LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
 static uint16_t carousel_pages(void)
 {
     uint16_t pages=display_brightness_supported()?ops_oled_studio().pages:15;
     if(!graph_supported() || !screens[SCR_HASH_GRAPH]) pages &= 15;
+    if(!qr_ip[0]) pages &= 127;
     return pages?pages:2;
 }
 
@@ -901,6 +938,7 @@ static void screen_update_cb(lv_timer_t * timer)
         lv_label_set_text(urls_mining_url_label, pool_url);
     }
 
+    update_axe_qr(module);
     if (strcmp(lv_label_get_text(urls_ip_addr_label), module->ip_addr_str) != 0) {
         lv_label_set_text(urls_ip_addr_label, module->ip_addr_str);
     }
@@ -1116,6 +1154,15 @@ esp_err_t screen_start(GlobalState * global_state)
                 screens[SCR_HASH_GRAPH]=create_scr_graph(0);
                 screens[SCR_ASIC_GRAPH]=create_scr_graph(1);
                 screens[SCR_VR_GRAPH]=create_scr_graph(2);
+                lv_obj_t *screen=screens[SCR_AXEOS]=lv_obj_create(NULL);
+                lv_obj_set_style_pad_all(screen,0,LV_PART_MAIN);
+                lv_obj_set_style_bg_color(screen,lv_color_white(),LV_PART_MAIN);
+                axe_qr=lv_qrcode_create(screen);
+                lv_qrcode_set_size(axe_qr,lv_display_get_vertical_resolution(NULL)>=64 ? 58 : 25);
+                lv_qrcode_set_dark_color(axe_qr,lv_color_black());
+                lv_qrcode_set_light_color(axe_qr,lv_color_white());
+                lv_obj_center(axe_qr);
+                lv_obj_add_flag(axe_qr,LV_OBJ_FLAG_HIDDEN);
             }
 
             scr_create_overlay();

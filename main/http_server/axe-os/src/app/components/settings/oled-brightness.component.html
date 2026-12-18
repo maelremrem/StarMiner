@@ -60,6 +60,16 @@
       </div>
     </div>
     <button type="button" class="btn" [disabled]="saving || !studioValid || studioSaved===studioJson" (click)="saveStudio()">{{tr('Save OLED layout')}}</button>
+    <div class="flex flex-col md:flex-row mt-4 gap-2">
+      <label class="w-full md:w-2/12 font-medium">{{tr('Startup logo')}}</label>
+      <div class="flex flex-wrap gap-2 items-center">
+        <input type="file" accept="image/png,image/jpeg" #logoFile (change)="previewLogo(logoFile,preview)" [disabled]="saving">
+        <canvas #preview width="32" height="16" style="image-rendering:pixelated;width:128px;height:64px" [hidden]="!logo"></canvas>
+        <button type="button" class="btn" [disabled]="saving || !logo" (click)="saveLogo(logo)">{{tr('Save logo')}}</button>
+        @if(hasLogo){<button type="button" class="btn" [disabled]="saving" (click)="saveLogo('')">{{tr('Restore default logo')}}</button>}
+        @if(logoMessage){<small role="status">{{tr(logoMessage)}}</small>}
+      </div>
+    </div>
     @if(studioNotice){<p role="status">{{tr(studioNotice)}}</p>}
   }
 }

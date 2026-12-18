@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include "autotune.h"
+#include "../main/miner_health.h"
 #include "../main/oled_studio.h"
 
 static AtSample good(AtPoint p) {
@@ -12,6 +13,16 @@ static void window(AtState *s) {
     for (int i=0;i<AT_WINDOW;i++) at_sample(s, good(p));
 }
 int main(void) {
+    assert(crash_count(2,true)==3 && crash_count(3,true)==3 && crash_count(3,false)==0);
+    MinerHealth h={0};
+    for(int i=1;i<=60;i++){
+        unsigned faults=health_sample(&h,true,100,10500,55,60,700,1100);
+        assert(faults==((i>=5?1U:0U)|(i>=3?2U:0U)|(i>=60?4U:0U)));
+    }
+    assert(!health_sample(&h,false,0,0,0,0,0,0));
+    assert(!health_sample(&h,true,300,12000,60,80,900,1100));
+    assert(health_sample(&h,true,300,12000,65,80,900,1100)==8);
+    assert(health_sample(&h,true,300,12000,NAN,80,900,1100)==16);
     for (AtProfile p=AT_ECO;p<=AT_PERFORMANCE;p++) {
         AtState s;
         at_begin(&s,p);
@@ -155,7 +166,9 @@ int main(void) {
     assert(oled_effective_level(studio,10,true,0,false)==10);
     studio.pages=0;
     assert(!oled_studio_valid(studio));
-    studio.pages=127;
+    studio.pages=256;
+    assert(!oled_studio_valid(studio));
+    studio.pages=255;
     assert(oled_studio_valid(studio));
     studio.start=studio.end;
     assert(!oled_studio_valid(studio));

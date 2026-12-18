@@ -1,6 +1,14 @@
 const fr = (localStorage.getItem('axe-language') || navigator.language).startsWith('fr');
 const labels: Record<string,string> = {
   "Save brightness": "Enregistrer la luminosité",
+  "AxeOS QR": "QR code AxeOS",
+  "Startup logo": "Logo de démarrage",
+  "Save logo": "Enregistrer le logo",
+  "Restore default logo": "Rétablir le logo d’origine",
+  "Saved for next boot.": "Enregistré pour le prochain démarrage.",
+  "Choose a bright PNG or JPEG up to 1 MB.": "Choisis une image claire PNG ou JPEG de 1 Mo maximum.",
+  "Fleet efficiency": "Rendement du parc",
+  "Devices with alerts": "Appareils en alerte",
   "OLED pages": "Pages OLED",
   "Hashrate graph": "Graphique hashrate",
   "ASIC temperature graph": "Graphique température ASIC",

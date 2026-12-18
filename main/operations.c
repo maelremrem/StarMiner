@@ -1,5 +1,7 @@
 #include "ota_trust.h"
 #include "operations.h"
+#include "miner_health.h"
+#include "esp_attr.h"
 #include "display.h"
 #include "http_server.h"
 #include "nvs.h"
@@ -99,6 +101,52 @@ static bool persist(const char *name, const void *value, size_t size)
     return ok;
 }
 
+static RTC_NOINIT_ATTR uint32_t crash_marker;
+static bool recovery;
+static atomic_uint crashes, health;
+static OpsSettings previous_settings;
+static uint8_t boot_logo[64];
+
+bool ops_boot_logo(uint8_t pixels[64])
+{
+    portENTER_CRITICAL(&mux);
+    memcpy(pixels,boot_logo,sizeof(boot_logo));
+    portEXIT_CRITICAL(&mux);
+    for(unsigned i=0;i<64;i++) if(pixels[i]) return true;
+    return false;
+}
+
+bool ops_recovery(void) { return recovery; }
+
+void ops_check_boot(GlobalState *g)
+{
+    esp_reset_reason_t reason=esp_reset_reason();
+    bool crash=reason==ESP_RST_PANIC || reason==ESP_RST_INT_WDT ||
+               reason==ESP_RST_TASK_WDT || reason==ESP_RST_WDT;
+    unsigned old=(crash_marker>>8)==0x53544d ? crash_marker & 255 : 0;
+    crashes=crash_count(old,crash && POWER_AUTOTUNE_supported(g) && !g->SELF_TEST_MODULE.is_active);
+    crash_marker=0x53544d00U | crashes;
+    recovery=crashes>=3;
+    if(recovery) {
+        g->SYSTEM_MODULE.mining_paused=true;
+        ops_log("crash_recovery");
+    }
+}
+
+void ops_snapshot(void)
+{
+    OpsSettings copy=ops_get();
+    copy.lock=0;
+    if(unavailable || !persist("beforeota1",&copy,sizeof(copy))) {
+        ops_log("backup_failed");
+        return;
+    }
+    portENTER_CRITICAL(&mux);
+    previous_settings=copy;
+    portEXIT_CRITICAL(&mux);
+    ops_log("backup_saved");
+}
+
 void ops_init(void)
 {
     candidates.boot=esp_random();
@@ -110,6 +158,9 @@ void ops_init(void)
         err=nvs_get_blob(h,"settings1",&tmp,&n);
         if(err==ESP_OK && n==sizeof(tmp) && valid(tmp)) settings=tmp;
         else if(err!=ESP_ERR_NVS_NOT_FOUND) unavailable=true;
+        n=sizeof(tmp);
+        if(nvs_get_blob(h,"beforeota1",&tmp,&n)==ESP_OK && n==sizeof(tmp) && valid(tmp))
+            previous_settings=tmp;
         uint16_t brightness;
         n=sizeof(brightness);
         if(nvs_get_blob(h,"oledbright",&brightness,&n)==ESP_OK &&
@@ -124,6 +175,9 @@ void ops_init(void)
         if(nvs_get_blob(h,"perfprofiles1",presets,&n)==ESP_OK && n==sizeof(presets) &&
            at_options_valid(presets[0]) && at_options_valid(presets[1]) && at_options_valid(presets[2]))
             memcpy(custom,presets,sizeof(custom));
+        n=sizeof(boot_logo);
+        if(nvs_get_blob(h,"bootlogo1",boot_logo,&n)!=ESP_OK || n!=sizeof(boot_logo))
+            memset(boot_logo,0,sizeof(boot_logo));
         n=sizeof(saved);
         if(nvs_get_blob(h,"stable1",saved,&n)!=ESP_OK || n!=sizeof(saved)) memset(saved,0,sizeof(saved));
         nvs_close(h);
@@ -279,6 +333,26 @@ void ops_tick(GlobalState *g)
     int minute=(int)(t/60%1440);
     night=s.quiet || (s.schedule && synced && (s.start<s.end ? minute>=s.start && minute<s.end : minute>=s.start || minute<s.end));
     SystemModule *sys=&g->SYSTEM_MODULE;
+    if(now>=300000000 && !recovery && crashes) {
+        crash_marker=0;
+        crashes=0;
+    }
+    static MinerHealth monitor;
+    PowerManagementModule *m=&g->POWER_MANAGEMENT_MODULE;
+    bool active=POWER_AUTOTUNE_supported(g) && g->ASIC_initalized && !g->SELF_TEST_MODULE.is_active &&
+        !sys->mining_paused && !sys->pools_unavailable && sys->is_connected &&
+        sys->work_received && !sys->is_firmware_update;
+    unsigned flags=health_sample(&monitor,active,m->fan_rpm,m->voltage,m->chip_temp_avg,m->vr_temp,
+                                 sys->current_hashrate,m->expected_hashrate);
+    unsigned old=atomic_exchange(&health,flags);
+    if(flags!=old) {
+        if(flags & ~old & 1) ops_log("fan_low");
+        if(flags & ~old & 2) ops_log("supply_unstable");
+        if(flags & ~old & 4) ops_log("low_hashrate");
+        if(flags & ~old & 8) ops_log("temperature_high");
+        if(flags & ~old & 16) ops_log("sensor_invalid");
+        if(!flags) ops_log(active ? "health_clear" : "monitor_idle");
+    }
     if(!s.watchdog || !POWER_AUTOTUNE_supported(g) || !g->ASIC_initalized || g->SELF_TEST_MODULE.is_active || sys->mining_paused ||
        sys->pools_unavailable || !sys->is_connected || sys->is_firmware_update || !sys->work_received ||
        sys->hardware_fault || sys->power_fault || sys->overheat_mode) { stalled=0; return; }
@@ -359,6 +433,7 @@ static esp_err_t write_ops(httpd_req_t *req,GlobalState *g,cJSON *root)
     cJSON *start=cJSON_GetObjectItemCaseSensitive(root,"performanceStart");
     cJSON *bench=cJSON_GetObjectItemCaseSensitive(root,"benchmarkStart");
     cJSON *save=cJSON_GetObjectItemCaseSensitive(root,"performanceSave");
+    if(recovery && (start || bench || cJSON_GetObjectItemCaseSensitive(root,"recall"))) goto invalid;
     if(start || bench || save){
         AtOptions options;
         unsigned slot;
@@ -375,7 +450,32 @@ static esp_err_t write_ops(httpd_req_t *req,GlobalState *g,cJSON *root)
             portENTER_CRITICAL(&mux);
             memcpy(custom,next,sizeof(next));
             portEXIT_CRITICAL(&mux);
+            ops_log("profile_saved");
         } else if(!POWER_AUTOTUNE_request_options(options,bench!=NULL)) goto invalid;
+        return httpd_resp_sendstr(req,"{}");
+    }
+    cJSON *logo=cJSON_GetObjectItemCaseSensitive(root,"bootLogo");
+    if(logo){
+        if(root->child->next || unavailable || !display_brightness_supported() ||
+           !cJSON_IsString(logo)) goto invalid;
+        const char *hex=logo->valuestring;
+        uint8_t pixels[64]={0};
+        if(*hex){
+            if(strlen(hex)!=128 || strspn(hex,"0123456789abcdefABCDEF")!=128) goto invalid;
+            for(unsigned i=0;i<64;i++){
+                char pair[]={hex[2*i],hex[2*i+1],0};
+                pixels[i]=(uint8_t)strtoul(pair,NULL,16);
+            }
+        }
+        uint8_t current[64];
+        ops_boot_logo(current);
+        if(memcmp(current,pixels,64)){
+            if(!persist("bootlogo1",pixels,64)) return httpd_resp_send_500(req);
+            portENTER_CRITICAL(&mux);
+            memcpy(boot_logo,pixels,64);
+            portEXIT_CRITICAL(&mux);
+            ops_log("logo_changed");
+        }
         return httpd_resp_sendstr(req,"{}");
     }
     cJSON *studio=cJSON_GetObjectItemCaseSensitive(root,"oledStudio");
@@ -388,6 +488,7 @@ static esp_err_t write_ops(httpd_req_t *req,GlobalState *g,cJSON *root)
             portENTER_CRITICAL(&mux);
             oled_studio=next;
             portEXIT_CRITICAL(&mux);
+            ops_log("display_changed");
         }
         return httpd_resp_sendstr(req,"{}");
     }
@@ -400,6 +501,7 @@ static esp_err_t write_ops(httpd_req_t *req,GlobalState *g,cJSON *root)
         if(value!=ops_brightness()){
             if(!persist("oledbright",&value,sizeof(value))) return httpd_resp_send_500(req);
             atomic_store(&oled_brightness,value);
+            ops_log("brightness_changed");
         }
         return httpd_resp_sendstr(req,"{}");
     }
@@ -461,7 +563,17 @@ esp_err_t ops_http(httpd_req_t *req)
     cJSON *cfg=cJSON_AddObjectToObject(root,"settings");
 #define ADD(k,max) cJSON_AddNumberToObject(cfg,#k,s.k);
     LIST(ADD)
+    portENTER_CRITICAL(&mux);
+    s=previous_settings;
+    portEXIT_CRITICAL(&mux);
+    if(valid(s)) {
+        cfg=cJSON_AddObjectToObject(root,"previousSettings");
+        LIST(ADD)
+    }
 #undef ADD
+    cJSON_AddNumberToObject(root,"healthFlags",health);
+    cJSON_AddNumberToObject(root,"crashes",crashes);
+    cJSON_AddBoolToObject(root,"recovery",recovery);
     cJSON *perf=cJSON_AddObjectToObject(root,"performance");
     cJSON_AddBoolToObject(perf,"supported",POWER_AUTOTUNE_supported(httpd_get_global_user_ctx(req->handle)));
     AtState tuning=POWER_AUTOTUNE_status();
@@ -500,6 +612,8 @@ esp_err_t ops_http(httpd_req_t *req)
     OLED_FIELDS(ADD_OLED)
 #undef ADD_OLED
     cJSON_AddBoolToObject(root,"oledNightActive",ops_oled_night());
+    uint8_t pixels[64];
+    cJSON_AddBoolToObject(root,"customLogo",ops_boot_logo(pixels));
     cJSON_AddNumberToObject(root,"oledBrightness",ops_brightness());
     cJSON_AddBoolToObject(root,"oledBrightnessSupported",display_brightness_supported());
     cJSON_AddBoolToObject(root,"quietActive",night);
@@ -549,7 +663,7 @@ void ops_boot_check(void *arg)
     if(esp_ota_get_state_partition(running,&state)==ESP_OK && state==ESP_OTA_IMG_PENDING_VERIFY){
         for(int i=0;i<90;i++){
             vTaskDelay(pdMS_TO_TICKS(1000));
-            if(g->SYSTEM_MODULE.hardware_fault || g->SYSTEM_MODULE.power_fault) break;
+            if(recovery || g->SYSTEM_MODULE.hardware_fault || g->SYSTEM_MODULE.power_fault) break;
             if(i>=29 && g->POWER_MANAGEMENT_MODULE.voltage>0 &&
                (g->ASIC_initalized || !g->SYSTEM_MODULE.is_connected || g->SYSTEM_MODULE.mining_paused ||
                 g->SYSTEM_MODULE.pools_unavailable)){
