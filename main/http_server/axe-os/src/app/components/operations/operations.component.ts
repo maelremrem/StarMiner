@@ -9,7 +9,14 @@ import { TEMPERATURE_CHART_COLORS } from 'src/models/chart-labels';
 
 type Config = Record<string, number>;
 interface Point { mhz:number; mv:number }
+interface PerformanceOptions {profile:number; maxMHz:number; minMv:number; target:number; adaptive:number}
+interface BenchmarkResult extends Point {watts:number; hashrate:number; error:number; jth:number}
+interface PerformanceStatus {
+  supported:boolean; profiles:PerformanceOptions[]; active?:PerformanceOptions;
+  benchmarkStatus:'idle'|'running'|'complete'|'aborted'; results:BenchmarkResult[];
+}
 interface Ops {
+  performance?:PerformanceStatus;
   settings:Config; signedUpdates:boolean; clockReady:boolean; storageError:boolean;
   quietActive:boolean; saved:Point[]; confirmation:number;
   oledBrightness?:number; oledBrightnessSupported?:boolean;
@@ -48,6 +55,59 @@ export class OperationsComponent implements OnInit, OnDestroy {
   history?:HistoryData;
   historyError='';
   profiles=['Eco','Balanced','Performance'];
+  slot=1;
+  performance:PerformanceOptions={profile:1,maxMHz:500,minMv:1060,target:20,adaptive:1};
+  performanceLoaded=false;
+  performanceNotice='';
+  get maxPerformanceMHz(){return [500,575,625][this.performance.profile-1] || 500;}
+  get maxPerformanceWatts(){return [22,25,27][this.performance.profile-1] || 22;}
+  get validPerformance(){
+    const p=this.performance;
+    return [1,2,3].includes(p.profile) && Number.isInteger(p.maxMHz) && p.maxMHz>=400 &&
+      p.maxMHz<=this.maxPerformanceMHz && p.maxMHz%25===0 &&
+      Number.isInteger(p.minMv) && p.minMv>=1060 && p.minMv<=1150 && p.minMv%10===0 &&
+      Number.isInteger(p.target) && p.target>=18 && p.target<=this.maxPerformanceWatts &&
+      [0,1].includes(p.adaptive);
+  }
+  loadPreset(){
+    const p=this.ops?.performance?.profiles[this.slot-1];
+    if(p)this.performance={...p};
+    this.performanceNotice='';
+  }
+  changePerformanceProfile(profile:number){
+    this.performance.profile=profile;
+    this.performance.maxMHz=Math.min(this.performance.maxMHz,this.maxPerformanceMHz);
+    this.performance.target=Math.min(this.performance.target,this.maxPerformanceWatts);
+  }
+  async performanceCommand(command:'performanceSave'|'performanceStart'|'benchmarkStart'){
+    if(this.busy || this.info?.autoTune?.busy || !this.ops?.performance?.supported || !this.validPerformance)return;
+    const options={...this.performance};
+    this.busy=true;this.performanceNotice='';
+    try{
+      const payload=command==='performanceSave'?{...options,slot:this.slot}:options;
+      await firstValueFrom(this.http.post('/api/system/controls',{[command]:payload}).pipe(timeout(8000)));
+      this.performanceNotice=this.t('Request accepted','Demande acceptée');
+      await this.refresh();
+    }catch(e){this.performanceNotice=getHttpErrorMessage(e);}
+    finally{this.busy=false;}
+  }
+  async stopPerformance(){
+    if(this.busy)return;
+    this.busy=true;
+    try{
+      await firstValueFrom(this.http.patch('/api/system',{autoTune:'off'},{responseType:'text'}).pipe(timeout(8000)));
+      this.performanceNotice=this.t('Stop requested. Resume manually.','Arrêt demandé. Reprise manuelle.');
+      await this.refresh();
+    }catch(e){this.performanceNotice=getHttpErrorMessage(e);}
+    finally{this.busy=false;}
+  }
+  get bestBenchmark(){
+    return this.ops?.performance?.results.reduce<BenchmarkResult|undefined>((best,r)=>!best || r.jth<best.jth?r:best,undefined);
+  }
+  exportBenchmark(){
+    if(this.ops?.performance?.results.length)
+      this.download('starminer-benchmark.json',{format:'starminer-benchmark-v1',status:this.ops.performance.benchmarkStatus,results:this.ops.performance.results});
+  }
   units=['','GH/s','W','°C','°C'];
   flags=[
     ['quiet','Quiet mode','Mode silencieux'],
@@ -68,6 +128,7 @@ export class OperationsComponent implements OnInit, OnDestroy {
         firstValueFrom(this.http.get<Ops>('/api/system/controls').pipe(timeout(7000))),
         firstValueFrom(this.http.get<SystemInfo>('/api/system/info').pipe(timeout(7000)))]);
       this.ops=ops;this.info=info;
+      if(!this.performanceLoaded && ops.performance?.supported){this.loadPreset();this.performanceLoaded=true;}
       if(!this.dirty)this.cfg={...ops.settings};
       this.error='';
     }catch{this.error=this.t('Device unavailable','Appareil indisponible');}

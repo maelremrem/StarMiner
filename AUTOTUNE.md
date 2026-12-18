@@ -65,6 +65,16 @@ API: PATCH /api/system with only {"autoTune":"eco"} (or "balanced",
 The original network authorization applies. Other settings writes through
 this endpoint are blocked while a tuning session is active.
 
+## Performance modes (v1.1.0)
+
+Operations > Performance profiles offers three numbered persistent presets. Each selects an existing safety envelope, a maximum frequency (25 MHz steps), a minimum voltage (10 mV steps), a target of 18 W up to the envelope cap and optional adaptive thermal headroom. The existing operating cap and quiet limit still apply. The original profiles, manual NVS settings and 24-hour saved points are unchanged. Advanced sessions always start from 400 MHz / 1150 mV; they never overwrite the existing saved stable points.
+
+Power Target is an **estimated device-power goal**, not a guaranteed input-power cap. The controller avoids increasing frequency when average power is within 1 W of the target. After settling, 15 consecutive valid samples above target + 0.5 W reduce frequency by 25 MHz and require a new validation. At 400 MHz an unattainable target pauses mining instead of increasing power. All original soft and hard limits are evaluated first, including existing unsafe-rollback checks. A lowered point discards the higher rollback point. With thermal adaptation enabled, 15 consecutive valid samples at or above 62°C ASIC or 82°C VRM trigger the same downward step when possible. This uses actual chip/VR readings as thermal headroom, not a separate ambient sensor. Once derated, the session holds the lower validated point; it does not automatically increase frequency again. Quiet-mode transitions never restore a higher advanced point automatically.
+
+Benchmark runs the same bounded sweep with the selected options and stores at most 24 validated windows in RAM: MHz, mV, mean estimated watts, GH/s, error percentage and J/TH. Results are exportable locally as JSON; the best measured J/TH is informational, not automatically reapplied. On completion mining holds the last validated point, subject to all protections and further downward adaptation. Failures can terminate the sweep; a quiet-mode transition aborts the benchmark and revalidates the current or reduced point. Stop pauses mining; resume manually to restore manual NVS settings. Results reset on reboot or the next accepted benchmark.
+
+The existing /api/system/controls endpoint accepts one action at a time: performanceStart, benchmarkStart, or performanceSave. Each takes an object with integer profile (1–3), maxMHz, minMv, target, adaptive (0/1); performanceSave additionally requires slot (1–3). Values are validated against the chosen envelope in firmware. GET returns performance profiles, current advanced options, benchmark state and results. Network restrictions and OTA write blocking remain in effect. The profile store is independent of the existing settings blob; invalid stored presets fall back to bounded defaults.
+
 ## Validation
 
 Host state-machine test:

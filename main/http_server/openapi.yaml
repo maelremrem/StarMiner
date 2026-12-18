@@ -963,6 +963,98 @@ components:
           type: integer
         bestMv:
           type: integer
+    PerformanceOptions:
+      type: object
+      additionalProperties: false
+      required: [profile, maxMHz, minMv, target, adaptive]
+      properties:
+        profile:
+          type: integer
+          minimum: 1
+          maximum: 3
+        maxMHz:
+          type: integer
+          minimum: 400
+          maximum: 625
+          multipleOf: 25
+        minMv:
+          type: integer
+          minimum: 1060
+          maximum: 1150
+          multipleOf: 10
+        target:
+          type: integer
+          minimum: 18
+          maximum: 27
+          description: Estimated device watts; bounded by selected safety profile
+        adaptive:
+          type: integer
+          enum: [0, 1]
+    PerformancePreset:
+      type: object
+      additionalProperties: false
+      required: [profile, maxMHz, minMv, target, adaptive, slot]
+      properties:
+        profile:
+          type: integer
+          minimum: 1
+          maximum: 3
+        maxMHz:
+          type: integer
+          minimum: 400
+          maximum: 625
+          multipleOf: 25
+        minMv:
+          type: integer
+          minimum: 1060
+          maximum: 1150
+          multipleOf: 10
+        target:
+          type: integer
+          minimum: 18
+          maximum: 27
+          description: Estimated device watts; bounded by selected safety profile
+        adaptive:
+          type: integer
+          enum: [0, 1]
+        slot:
+          type: integer
+          minimum: 1
+          maximum: 3
+    PerformanceStatus:
+      type: object
+      properties:
+        supported:
+          type: boolean
+        profiles:
+          type: array
+          items:
+            $ref: '#/components/schemas/PerformanceOptions'
+        active:
+          $ref: '#/components/schemas/PerformanceOptions'
+        benchmarkStatus:
+          type: string
+          enum: [idle, running, complete, aborted]
+        results:
+          type: array
+          maxItems: 24
+          items:
+            type: object
+            properties:
+              mhz:
+                type: integer
+              mv:
+                type: integer
+              watts:
+                type: number
+              hashrate:
+                type: number
+                description: Mean GH/s
+              error:
+                type: number
+                description: Mean ASIC error percentage
+              jth:
+                type: number
     OperationsConfig:
       type: object
       additionalProperties: false
@@ -1243,6 +1335,8 @@ paths:
                     description: Saved OLED contrast percentage
                   oledBrightnessSupported:
                     type: boolean
+                  performance:
+                    $ref: '#/components/schemas/PerformanceStatus'
     post:
       operationId: setOperations
       summary: Update preferences, change OLED contrast or revalidate a saved profile
@@ -1270,6 +1364,24 @@ paths:
                       type: integer
                       minimum: 10
                       maximum: 100
+                - type: object
+                  additionalProperties: false
+                  required: [performanceStart]
+                  properties:
+                    performanceStart:
+                      $ref: '#/components/schemas/PerformanceOptions'
+                - type: object
+                  additionalProperties: false
+                  required: [benchmarkStart]
+                  properties:
+                    benchmarkStart:
+                      $ref: '#/components/schemas/PerformanceOptions'
+                - type: object
+                  additionalProperties: false
+                  required: [performanceSave]
+                  properties:
+                    performanceSave:
+                      $ref: '#/components/schemas/PerformancePreset'
       responses:
         '200':
           description: Change accepted

@@ -20,6 +20,10 @@
 static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 static OpsSettings settings = {.start=1320,.end=420,.cap=27,.efficient=1};
 static AtPoint saved[4];
+static AtOptions custom[3] = {{AT_ECO,500,1060,20,1},{AT_BALANCED,575,1060,23,1},{AT_PERFORMANCE,625,1060,25,1}};
+static AtResult benchmark_results[24];
+static unsigned benchmark_count;
+static unsigned benchmark_state;
 static atomic_int recall;
 static atomic_bool synced, night;
 static atomic_uint oled_brightness = 50;
@@ -96,12 +100,40 @@ void ops_init(void)
         if(nvs_get_blob(h,"oledbright",&brightness,&n)==ESP_OK &&
            n==sizeof(brightness) && brightness>=10 && brightness<=100)
             atomic_store(&oled_brightness,brightness);
+        AtOptions presets[3];
+        n=sizeof(presets);
+        if(nvs_get_blob(h,"perfprofiles1",presets,&n)==ESP_OK && n==sizeof(presets) &&
+           at_options_valid(presets[0]) && at_options_valid(presets[1]) && at_options_valid(presets[2]))
+            memcpy(custom,presets,sizeof(custom));
         n=sizeof(saved);
         if(nvs_get_blob(h,"stable1",saved,&n)!=ESP_OK || n!=sizeof(saved)) memset(saved,0,sizeof(saved));
         nvs_close(h);
     } else unavailable=true;
     if(unavailable) settings.lock=1;
     ops_log("boot");
+}
+
+void ops_benchmark_start(void)
+{
+    portENTER_CRITICAL(&mux);
+    benchmark_count=0;
+    benchmark_state=1;
+    portEXIT_CRITICAL(&mux);
+}
+
+void ops_benchmark_record(AtResult result)
+{
+    portENTER_CRITICAL(&mux);
+    if(benchmark_state==1 && benchmark_count<COUNT(benchmark_results))
+        benchmark_results[benchmark_count++]=result;
+    portEXIT_CRITICAL(&mux);
+}
+
+void ops_benchmark_end(bool complete)
+{
+    portENTER_CRITICAL(&mux);
+    if(benchmark_state==1) benchmark_state=complete?2:3;
+    portEXIT_CRITICAL(&mux);
 }
 
 void ops_clock_ready(void) { synced=true; }
@@ -248,9 +280,64 @@ void ops_tick(GlobalState *g)
     }
 }
 
+static bool read_options(const cJSON *obj, AtOptions *o, unsigned *slot)
+{
+    if(!cJSON_IsObject(obj)) return false;
+    const char *names[]={"profile","maxMHz","minMv","target","adaptive","slot"};
+    uint16_t values[6]={0};
+    unsigned seen=0;
+    cJSON *item;
+    cJSON_ArrayForEach(item,obj){
+        unsigned i=0;
+        while(i<COUNT(names) && strcmp(item->string,names[i])) i++;
+        if(i>=COUNT(names) || (seen & (1U<<i)) || !cJSON_IsNumber(item) ||
+           item->valuedouble!=item->valueint || item->valueint<0 || item->valueint>UINT16_MAX) return false;
+        values[i]=item->valueint;
+        seen|=1U<<i;
+    }
+    if(seen!=(slot?63U:31U)) return false;
+    *o=(AtOptions){values[0],values[1],values[2],values[3],values[4]};
+    if(slot){
+        if(values[5]<1 || values[5]>COUNT(custom)) return false;
+        *slot=values[5]-1;
+    }
+    return at_options_valid(*o);
+}
+
+static void add_options(cJSON *obj, AtOptions o)
+{
+    cJSON_AddNumberToObject(obj,"profile",o.profile);
+    cJSON_AddNumberToObject(obj,"maxMHz",o.max_mhz);
+    cJSON_AddNumberToObject(obj,"minMv",o.min_mv);
+    cJSON_AddNumberToObject(obj,"target",o.target);
+    cJSON_AddNumberToObject(obj,"adaptive",o.adaptive);
+}
+
 static esp_err_t write_ops(httpd_req_t *req,GlobalState *g,cJSON *root)
 {
     if(!cJSON_IsObject(root) || !root->child) goto invalid;
+    cJSON *start=cJSON_GetObjectItemCaseSensitive(root,"performanceStart");
+    cJSON *bench=cJSON_GetObjectItemCaseSensitive(root,"benchmarkStart");
+    cJSON *save=cJSON_GetObjectItemCaseSensitive(root,"performanceSave");
+    if(start || bench || save){
+        AtOptions options;
+        unsigned slot;
+        if(root->child->next || !POWER_AUTOTUNE_supported(g) || POWER_AUTOTUNE_busy() ||
+           !read_options(start?start:bench?bench:save,&options,save?&slot:NULL)) goto invalid;
+        if(save){
+            if(unavailable) goto invalid;
+            AtOptions next[3];
+            portENTER_CRITICAL(&mux);
+            memcpy(next,custom,sizeof(next));
+            portEXIT_CRITICAL(&mux);
+            next[slot]=options;
+            if(!persist("perfprofiles1",next,sizeof(next))) return httpd_resp_send_500(req);
+            portENTER_CRITICAL(&mux);
+            memcpy(custom,next,sizeof(next));
+            portEXIT_CRITICAL(&mux);
+        } else if(!POWER_AUTOTUNE_request_options(options,bench!=NULL)) goto invalid;
+        return httpd_resp_sendstr(req,"{}");
+    }
     cJSON *brightness=cJSON_GetObjectItemCaseSensitive(root,"oledBrightness");
     if(brightness){
         if(root->child->next || !cJSON_IsNumber(brightness) ||
@@ -322,6 +409,38 @@ esp_err_t ops_http(httpd_req_t *req)
 #define ADD(k,max) cJSON_AddNumberToObject(cfg,#k,s.k);
     LIST(ADD)
 #undef ADD
+    cJSON *perf=cJSON_AddObjectToObject(root,"performance");
+    cJSON_AddBoolToObject(perf,"supported",POWER_AUTOTUNE_supported(httpd_get_global_user_ctx(req->handle)));
+    AtState tuning=POWER_AUTOTUNE_status();
+    if(tuning.options.target) add_options(cJSON_AddObjectToObject(perf,"active"),tuning.options);
+    AtOptions presets[3];
+    AtResult results[COUNT(benchmark_results)];
+    unsigned count_results, state_results;
+    portENTER_CRITICAL(&mux);
+    memcpy(presets,custom,sizeof(presets));
+    count_results=benchmark_count;
+    state_results=benchmark_state;
+    memcpy(results,benchmark_results,count_results*sizeof(AtResult));
+    portEXIT_CRITICAL(&mux);
+    cJSON *slots=cJSON_AddArrayToObject(perf,"profiles");
+    for(unsigned i=0;i<COUNT(presets);i++){
+        cJSON *row=cJSON_CreateObject();
+        add_options(row,presets[i]);
+        cJSON_AddItemToArray(slots,row);
+    }
+    const char *states[]={"idle","running","complete","aborted"};
+    cJSON_AddStringToObject(perf,"benchmarkStatus",states[state_results]);
+    cJSON *rows=cJSON_AddArrayToObject(perf,"results");
+    for(unsigned i=0;i<count_results;i++){
+        cJSON *row=cJSON_CreateObject();
+        cJSON_AddNumberToObject(row,"mhz",results[i].point.mhz);
+        cJSON_AddNumberToObject(row,"mv",results[i].point.mv);
+        cJSON_AddNumberToObject(row,"watts",results[i].watts);
+        cJSON_AddNumberToObject(row,"hashrate",results[i].hash);
+        cJSON_AddNumberToObject(row,"error",results[i].error);
+        cJSON_AddNumberToObject(row,"jth",results[i].jth);
+        cJSON_AddItemToArray(rows,row);
+    }
     cJSON_AddNumberToObject(root,"oledBrightness",ops_brightness());
     cJSON_AddBoolToObject(root,"oledBrightnessSupported",display_brightness_supported());
     cJSON_AddBoolToObject(root,"quietActive",night);
