@@ -1,4 +1,5 @@
 #include "pool_user.h"
+#include "miner_health.h"
 #include "esp_log.h"
 #include "esp_heap_caps.h"
 #include "esp_transport.h"
@@ -80,18 +81,13 @@ static void stratum_heartbeat_task(void *pvParameters)
             uint16_t prim_idx = gs->SYSTEM_MODULE.primary_pool_index;
             const char *url = gs->SYSTEM_MODULE.pools[prim_idx].url;
             ESP_LOGI(TAG, "Heartbeat: probing primary pool %u (%s)...", prim_idx, url ? url : "unknown");
-            if (stratum_probe_pool(gs, prim_idx) && gs->SYSTEM_MODULE.is_using_fallback &&
-                !gs->SYSTEM_MODULE.use_fallback_stratum && gs->SYSTEM_MODULE.primary_pool_index==prim_idx) {
-                if (confirmed!=prim_idx) {
-                    confirmed=prim_idx;
-                    continue;
-                }
-                confirmed=-1;
+            bool reachable=stratum_probe_pool(gs, prim_idx) && gs->SYSTEM_MODULE.is_using_fallback &&
+                !gs->SYSTEM_MODULE.use_fallback_stratum && gs->SYSTEM_MODULE.primary_pool_index==prim_idx;
+            if (primary_confirmed(&confirmed,prim_idx,reachable)) {
                 ESP_LOGI(TAG, "Primary pool %u is back online! Switching from fallback.", prim_idx);
                 gs->SYSTEM_MODULE.is_using_fallback = false;
                 stratum_request_reconnect();
-            } else {
-                confirmed=-1;
+            } else if (!reachable) {
                 ESP_LOGI(TAG, "Heartbeat: primary pool %u is still offline", prim_idx);
             }
         } else confirmed=-1;

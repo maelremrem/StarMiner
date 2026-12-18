@@ -8,6 +8,13 @@ typedef struct {
     float last_mv;
 } MinerHealth;
 
+static inline bool primary_confirmed(int *previous, int current, bool reachable)
+{
+    bool confirmed=reachable && *previous==current;
+    *previous=reachable && !confirmed ? current : -1;
+    return confirmed;
+}
+
 static inline unsigned crash_count(unsigned previous, bool crash)
 {
     return crash ? (previous >= 3 ? 3 : previous + 1) : 0;

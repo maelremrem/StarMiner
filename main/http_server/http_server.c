@@ -1093,6 +1093,7 @@ static esp_err_t PATCH_update_settings(httpd_req_t * req)
         if (profile != AT_OFF && !POWER_AUTOTUNE_supported(GLOBAL_STATE)) {
             return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "AutoTune requires a 601a");
         }
+        if (ops_recovery()) return HTTP_send_json_error(req,"409 Conflict","Recovery requires a restart");
         if (!POWER_AUTOTUNE_request(profile)) {
             return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "AutoTune busy; stop first");
         }

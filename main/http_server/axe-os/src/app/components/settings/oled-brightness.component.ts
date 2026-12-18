@@ -1,4 +1,7 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { SystemApiService } from '../../services/system.service';
+import type { Observable } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import { HttpClient } from '@angular/common/http';
 import { Subject, takeUntil, timeout } from 'rxjs';
 import { translate } from 'src/app/language';
@@ -27,6 +30,7 @@ interface BrightnessStatus {
   templateUrl: './oled-brightness.component.html'
 })
 export class OledBrightnessComponent implements OnInit, OnDestroy {
+  private mock=environment.mock ? inject(SystemApiService) : null;
   private http = inject(HttpClient);
   private destroy$ = new Subject<void>();
   readonly tr = translate;
@@ -44,7 +48,8 @@ export class OledBrightnessComponent implements OnInit, OnDestroy {
   pages=['Connection','Statistics','Mining','Wi-Fi','Hashrate graph','ASIC temperature graph','VR temperature graph','AxeOS QR'];
 
   ngOnInit() {
-    this.http.get<BrightnessStatus>('/api/system/controls').pipe(timeout(8000), takeUntil(this.destroy$))
+    const controls:Observable<BrightnessStatus>=this.mock?.mockOperations() ?? this.http.get<BrightnessStatus>('/api/system/controls');
+    controls.pipe(timeout(8000), takeUntil(this.destroy$))
       .subscribe({
         next: status => {
           const value = status.oledBrightness;

@@ -14,6 +14,13 @@ static void window(AtState *s) {
 }
 int main(void) {
     assert(crash_count(2,true)==3 && crash_count(3,true)==3 && crash_count(3,false)==0);
+    int previous=-1;
+    assert(!primary_confirmed(&previous,0,true));
+    assert(!primary_confirmed(&previous,0,false));
+    assert(!primary_confirmed(&previous,0,true));
+    assert(!primary_confirmed(&previous,1,true));
+    assert(primary_confirmed(&previous,1,true));
+    assert(previous==-1);
     MinerHealth h={0};
     for(int i=1;i<=60;i++){
         unsigned faults=health_sample(&h,true,100,10500,55,60,700,1100);
@@ -177,5 +184,5 @@ int main(void) {
     assert(!oled_studio_valid(studio));
     studio.idle_seconds=0;
     assert(oled_studio_valid(studio));
-    puts("AutoTune and OLED policy tests passed");
+    puts("AutoTune, OLED, failback and health policy tests passed");
 }

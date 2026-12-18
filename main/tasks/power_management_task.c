@@ -148,7 +148,7 @@ bool POWER_AUTOTUNE_busy(void)
 
 static bool at_request(AtProfile profile, AtOptions options, bool benchmark)
 {
-    if (profile < AT_OFF || profile > AT_PERFORMANCE) return false;
+    if (ops_recovery() || profile < AT_OFF || profile > AT_PERFORMANCE) return false;
     portENTER_CRITICAL(&at_lock);
     bool allowed = at_pending == -1 && (profile == AT_OFF || !at_busy);
     if (allowed) {

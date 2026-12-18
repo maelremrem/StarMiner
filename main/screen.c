@@ -919,6 +919,11 @@ static void screen_update_cb(lv_timer_t * timer)
         lv_label_set_text(stats_difficulty_label,module->best_diff_string);
         prompt=false;
     }
+    if (ops_recovery()) {
+        lv_label_set_text(asic_status_label,"Recovery");
+        screen_show(SCR_ASIC_STATUS);
+        return;
+    }
     // Connected display updates
 
     current_screen_time_ms += SCREEN_UPDATE_MS;
