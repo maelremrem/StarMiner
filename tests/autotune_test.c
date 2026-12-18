@@ -90,5 +90,55 @@ int main(void) {
     bad.rpm=NAN;
     for(int i=0;i<15;i++) at_sample(&s,bad);
     assert(s.phase==AT_HALTED);
+    AtOptions o={AT_ECO,450,1120,22,1};
+    assert(at_options_valid(o));
+    assert(!at_options_valid((AtOptions){AT_ECO,525,1100,22,1}));
+    assert(!at_options_valid((AtOptions){AT_ECO,450,1050,22,1}));
+    assert(!at_options_valid((AtOptions){AT_ECO,450,1100,23,1}));
+    assert(!at_options_valid((AtOptions){AT_ECO,449,1100,22,1}));
+    at_begin_options(&s,o,true);
+    assert(s.point.mhz==400 && s.point.mv==1150 && s.benchmark);
+    window(&s);
+    assert(s.window_validated && s.result.point.mhz==400 && s.result.watts==20 &&
+           s.point.mhz==425 && s.result.jth>0);
+    for(int i=0;i<12 && s.phase==AT_TESTING;i++){
+        window(&s);
+        assert(s.point.mhz<=450 && s.point.mv>=1120);
+    }
+    assert(s.phase==AT_STABLE && s.point.mhz==450 && s.point.mv==1120);
+    for(int i=0;i<AT_SETTLE+15;i++){
+        bad=good(s.point);bad.chip=63;
+        at_sample(&s,bad);
+    }
+    assert(s.phase==AT_ROLLBACK && s.point.mhz==425 && !s.has_stable);
+    window(&s);
+    assert(s.phase==AT_STABLE && s.point.mhz==425);
+    window(&s);
+    assert(s.point.mhz==425);
+    bad=good(s.point);bad.vr=90;
+    at_sample(&s,bad);
+    assert(s.phase==AT_HALTED);
+
+    o.target=18;
+    at_begin_options(&s,o,false);
+    for(int i=0;i<AT_SETTLE+15;i++) at_sample(&s,good(s.point));
+    assert(s.phase==AT_HALTED);
+    o.target=22;
+    at_begin_options(&s,o,false);
+    s.cap=19;
+    for(int i=0;i<5;i++) at_sample(&s,good(s.point));
+    assert(s.phase==AT_HALTED);
+    at_begin_options(&s,o,false);
+    bad=good(s.point);bad.fresh=false;
+    for(int i=0;i<20;i++) at_sample(&s,bad);
+    assert(s.phase==AT_HALTED);
+
+    at_begin_options(&s,(AtOptions){AT_PERFORMANCE,625,1150,27,0},false);
+    s.quiet=true;
+    for(int i=0;i<6 && s.phase==AT_TESTING;i++){
+        window(&s);
+        assert(s.point.mhz<=450);
+    }
+    assert(s.phase==AT_STABLE);
     puts("AutoTune tests passed");
 }

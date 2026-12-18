@@ -7,6 +7,7 @@ typedef struct GlobalState GlobalState;
 
 bool POWER_AUTOTUNE_supported(const GlobalState *g);
 bool POWER_AUTOTUNE_request(AtProfile profile);
+bool POWER_AUTOTUNE_request_options(AtOptions options, bool benchmark);
 AtState POWER_AUTOTUNE_status(void);
 bool POWER_AUTOTUNE_busy(void);
 

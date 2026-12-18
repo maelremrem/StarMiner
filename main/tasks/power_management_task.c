@@ -118,6 +118,8 @@ static portMUX_TYPE at_lock = portMUX_INITIALIZER_UNLOCKED;
 static AtState at_state;
 static AtState at_public;
 static int at_pending = -1;
+static AtOptions at_pending_options;
+static bool at_pending_benchmark;
 static bool at_busy;
 static float at_manual_frequency;
 static uint16_t at_manual_voltage;
@@ -144,17 +146,29 @@ bool POWER_AUTOTUNE_busy(void)
     return result;
 }
 
-bool POWER_AUTOTUNE_request(AtProfile profile)
+static bool at_request(AtProfile profile, AtOptions options, bool benchmark)
 {
     if (profile < AT_OFF || profile > AT_PERFORMANCE) return false;
     portENTER_CRITICAL(&at_lock);
     bool allowed = at_pending == -1 && (profile == AT_OFF || !at_busy);
     if (allowed) {
         at_pending = profile;
+        at_pending_options = options;
+        at_pending_benchmark = benchmark;
         if (profile != AT_OFF) at_busy = true;
     }
     portEXIT_CRITICAL(&at_lock);
     return allowed;
+}
+
+bool POWER_AUTOTUNE_request(AtProfile profile)
+{
+    return at_request(profile, (AtOptions){0}, false);
+}
+
+bool POWER_AUTOTUNE_request_options(AtOptions options, bool benchmark)
+{
+    return at_options_valid(options) && at_request(options.profile, options, benchmark);
 }
 
 static void at_publish(void)
@@ -167,7 +181,7 @@ static void at_publish(void)
 
 bool POWER_AUTOTUNE_supported(const GlobalState *g)
 {
-    return g->DEVICE_CONFIG.family.id == GAMMA_V2 &&
+    return g && g->DEVICE_CONFIG.family.id == GAMMA_V2 &&
         g->DEVICE_CONFIG.family.asic.id == BM1370 &&
         g->DEVICE_CONFIG.family.asic_count == 1 &&
         g->DEVICE_CONFIG.family.nominal_voltage == 12 &&
@@ -232,10 +246,13 @@ static bool at_control(GlobalState *g, bool paused)
     SystemModule *sys = &g->SYSTEM_MODULE;
     portENTER_CRITICAL(&at_lock);
     int command = at_pending;
+    AtOptions options = at_pending_options;
+    bool benchmark = at_pending_benchmark;
     at_pending = -1;
     portEXIT_CRITICAL(&at_lock);
 
     if (command == AT_OFF) {
+        if (at_state.benchmark) ops_benchmark_end(false);
         if (at_state.phase != AT_IDLE) {
             sys->mining_paused = true;
         }
@@ -247,7 +264,7 @@ static bool at_control(GlobalState *g, bool paused)
     AtPhase initial_phase=at_state.phase;
     if (command > AT_OFF && at_state.phase == AT_IDLE) {
         AtPoint recovered;
-        bool revalidate=ops_take_saved(command,&recovered);
+        bool revalidate=ops_take_saved(command,&recovered) && !options.target;
         at_manual_frequency = nvs_config_get_float(NVS_CONFIG_ASIC_FREQUENCY);
         at_manual_voltage = nvs_config_get_u16(NVS_CONFIG_ASIC_VOLTAGE);
         AtPoint manual = { 0, at_manual_voltage };
@@ -270,7 +287,9 @@ static bool at_control(GlobalState *g, bool paused)
             at_publish();
             return false;
         }
-        at_begin(&at_state, command);
+        if (options.target) at_begin_options(&at_state, options, benchmark);
+        else at_begin(&at_state, command);
+        if (benchmark) ops_benchmark_start();
         if (revalidate) {
             at_state.point=recovered;
             at_state.phase=AT_ROLLBACK;
@@ -280,9 +299,11 @@ static bool at_control(GlobalState *g, bool paused)
         recorded=false;
         stable_since=0;
         if (ops_quiet()) {
-            daytime=at_state;
-            restore_day=true;
-            at_state.point.mhz=450;
+            if (!options.target) {
+                daytime=at_state;
+                restore_day=true;
+                at_state.point.mhz=450;
+            }
             at_state.quiet=true;
         }
         if (!at_apply(g, at_state.point)) at_halt(&at_state, "Failed to apply baseline");
@@ -306,7 +327,19 @@ static bool at_control(GlobalState *g, bool paused)
                 AtPhase previous=at_state.phase;
                 bool quiet=ops_quiet();
                 bool measured=false;
-                if (quiet!=at_state.quiet && quiet) {
+                if (at_state.options.target && quiet!=at_state.quiet) {
+                    at_state.quiet=quiet;
+                    if (at_state.benchmark) ops_benchmark_end(false);
+                    if (quiet && before.mhz>450) {
+                        at_state.point.mhz=450;
+                        at_state.has_stable=false;
+                        at_state.best_jth=0;
+                        at_state.best=(AtPoint){0};
+                    }
+                    at_state.phase=AT_ROLLBACK;
+                    at_reset_window(&at_state);
+                    at_state.reason="Revalidating after quiet mode change";
+                } else if (quiet!=at_state.quiet && quiet) {
                     daytime=at_state;
                     restore_day=true;
                     at_begin(&at_state,daytime.profile);
@@ -325,8 +358,11 @@ static bool at_control(GlobalState *g, bool paused)
                     at_state.cap=config.cap;
                     at_state.efficient=config.efficient;
                     at_sample(&at_state,m);
-                    measured=at_state.has_stable && at_state.stable.mhz==before.mhz &&
-                        at_state.stable.mv==before.mv && at_state.phase!=AT_HALTED;
+                    measured=at_state.window_validated;
+                    if (at_state.benchmark && measured && previous!=AT_STABLE)
+                        ops_benchmark_record(at_state.result);
+                    if (at_state.benchmark && at_state.phase==AT_STABLE)
+                        ops_benchmark_end(true);
                 }
                 bool moved=before.mhz!=at_state.point.mhz || before.mv!=at_state.point.mv;
                 if (moved || previous!=at_state.phase) {
@@ -335,7 +371,7 @@ static bool at_control(GlobalState *g, bool paused)
                     stable_since=0;
                     recorded=false;
                 }
-                if (at_state.phase==AT_STABLE && !at_state.quiet && !recorded && !moved) {
+                if (at_state.phase==AT_STABLE && !at_state.options.target && !at_state.quiet && !recorded && !moved) {
                     if (!stable_since) stable_since=now;
                     if (now-stable_since >= 86400000000LL) {
                         ops_save(at_state.profile,at_state.point);
@@ -348,8 +384,10 @@ static bool at_control(GlobalState *g, bool paused)
             }
         }
     }
-    if (at_state.phase==AT_HALTED && initial_phase!=AT_HALTED)
+    if (at_state.phase==AT_HALTED && initial_phase!=AT_HALTED) {
+        if (at_state.benchmark) ops_benchmark_end(false);
         ops_trial(at_state.point,0,at_state.reason);
+    }
     at_publish();
     if (at_state.phase == AT_HALTED) {
         sys->mining_paused = true;

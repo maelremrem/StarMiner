@@ -59,6 +59,31 @@ describe('Operations', () => {
     expect(page.historyColor).toBe('#f59e0b');
   });
 
+  it('validates custom profile bounds and launches only a whitelisted benchmark request', async () => {
+    const preset={profile:1,maxMHz:500,minMv:1100,target:20,adaptive:1};
+    const performance={supported:true,profiles:[preset],benchmarkStatus:'idle',results:[]};
+    const reading=page.refresh();
+    http.expectOne('/api/system/controls').flush({settings,performance});
+    http.expectOne('/api/system/info').flush({autoTune:{busy:false}});
+    await reading;
+    expect(page.performance).toEqual(preset);
+    page.performance.maxMHz=625;
+    expect(page.validPerformance).toBeFalse();
+    await page.performanceCommand('benchmarkStart');
+    http.expectNone('/api/system/controls');
+    page.loadPreset();
+    const start=page.performanceCommand('benchmarkStart');
+    const req=http.expectOne('/api/system/controls');
+    expect(req.request.body).toEqual({benchmarkStart:preset});
+    req.flush({});
+    await Promise.resolve();
+    http.expectOne('/api/system/controls').flush({settings,performance});
+    http.expectOne('/api/system/info').flush({autoTune:{busy:true}});
+    await start;
+    await page.performanceCommand('performanceStart');
+    http.expectNone('/api/system/controls');
+  });
+
   it('preserves edits while polling a device', async () => {
     page.dirty=true;
     page.cfg={cap:18};

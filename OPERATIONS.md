@@ -17,6 +17,10 @@ The temperature graphs use amber for ASIC, blue for ASIC 2 and red for VR temper
 
 Enable the pool lock only with a working OLED and BOOT button. For changes to the lock or locked pool settings, compare the code returned for **your request** with the OLED, hold BOOT for two seconds and retry the identical request within 45 seconds. One approval covers one request. Ignore unsolicited prompts. Locked pool changes over BLE setup are rejected. This is a physical check for pool edits. Other management endpoints remain network-accessible. It cannot protect against reflashing or a compromised firmware image.
 
+## Performance tuning
+
+Use Performance profiles in Operations to edit or recall one of three numbered presets. Save stores the preset without starting a tune; Start AutoTune and Run benchmark submit the current values separately. The power target is estimated; the existing cap and the selected safety envelope always take priority. Benchmark results are volatile; export them before rebooting or running another benchmark. See [AutoTune limits and validation](AUTOTUNE.md). No external service is required.
+
 ## Optional service
 
 Run one instance and a separate data volume per miner on a trusted LAN host with Docker Compose. Use a resolvable local address. If multicast DNS is unavailable inside Docker, set MINER_URL to the miner's LAN IP. AXEOS_ORIGIN must match the browser's scheme, hostname and port without a trailing slash. The default port binding only accepts local connections. For direct browser access set HISTORY_BIND to the server's LAN address and restrict port 9080 by firewall. CORS does not authenticate clients.
