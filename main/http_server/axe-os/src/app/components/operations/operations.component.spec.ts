@@ -1,3 +1,4 @@
+import { OPERATIONS_DEMO } from '../../services/system.service';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
@@ -11,7 +12,7 @@ describe('Operations', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports:[OperationsComponent],
-      providers:[provideHttpClient(),provideHttpClientTesting()]
+      providers:[{provide:OPERATIONS_DEMO,useValue:null},provideHttpClient(),provideHttpClientTesting()]
     });
     page = TestBed.createComponent(OperationsComponent).componentInstance;
     http = TestBed.inject(HttpTestingController);

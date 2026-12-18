@@ -1,5 +1,5 @@
 import { HttpClient, HttpEvent } from '@angular/common/http';
-import { Injectable, Optional } from '@angular/core';
+import { inject, Injectable, InjectionToken, Optional } from '@angular/core';
 import { delay, Observable, of, timeout, from } from 'rxjs';
 import {
   SystemInfo as ISystemInfo,
@@ -540,3 +540,8 @@ export class SystemApiService {
 
 
 }
+
+export const OPERATIONS_DEMO = new InjectionToken<SystemApiService | null>('Operations demo', {
+  providedIn: 'root',
+  factory: () => environment.mock ? inject(SystemApiService) : null
+});

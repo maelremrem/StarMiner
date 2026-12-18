@@ -1,7 +1,6 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
-import { SystemApiService } from '../../services/system.service';
+import { OPERATIONS_DEMO } from '../../services/system.service';
 import type { Observable } from 'rxjs';
-import { environment } from '../../../environments/environment';
 import { HttpClient } from '@angular/common/http';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -42,7 +41,7 @@ const range:Record<string,number[]> = {
   templateUrl:'./operations.component.html',styleUrls:['./operations.component.scss']
 })
 export class OperationsComponent implements OnInit, OnDestroy {
-  private mock=environment.mock ? inject(SystemApiService) : null;
+  private mock=inject(OPERATIONS_DEMO);
   private http=inject(HttpClient);
   private timer?: ReturnType<typeof setInterval>;
   private reading=false;
@@ -166,7 +165,7 @@ export class OperationsComponent implements OnInit, OnDestroy {
     if(this.reading)return;
     this.reading=true;
     try{
-      const controls:Observable<Ops>=this.mock?.mockOperations() ?? this.http.get<Ops>('/api/system/controls');
+      const controls: Observable<Ops> = this.mock?.mockOperations() ?? this.http.get<Ops>('/api/system/controls');
       const [ops,info]=await Promise.all([
         firstValueFrom(controls.pipe(timeout(7000))),
         firstValueFrom((this.mock?.getInfo() ?? this.http.get<SystemInfo>('/api/system/info')).pipe(timeout(7000)))]);
