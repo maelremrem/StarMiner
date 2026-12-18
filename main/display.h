@@ -36,6 +36,7 @@ static const DisplayConfig display_configs[] = {
 
 esp_err_t display_init(GlobalState * GLOBAL_STATE);
 esp_err_t display_on(bool display_on);
+esp_err_t display_on_context(bool enable, bool attention, uint32_t inactive_ms);
 bool display_brightness_supported(void);
 const DisplayConfig * get_display_config(const char * name);
 

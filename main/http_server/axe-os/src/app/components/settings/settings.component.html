@@ -20,7 +20,6 @@
     <p *ngIf="tuneError" class="text-red-500">{{tuneError}}</p>
 </div>
 </ng-container>
-<app-oled-brightness></app-oled-brightness>
 <div [class]="{'card': (form$ | async), 'hidden': !(form$ | async)}">
     <h2>{{ tr('Settings') }}</h2>
     <app-edit></app-edit>

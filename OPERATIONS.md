@@ -17,6 +17,12 @@ The temperature graphs use amber for ASIC, blue for ASIC 2 and red for VR temper
 
 Enable the pool lock only with a working OLED and BOOT button. For changes to the lock or locked pool settings, compare the code returned for **your request** with the OLED, hold BOOT for two seconds and retry the identical request within 45 seconds. One approval covers one request. Ignore unsolicited prompts. Locked pool changes over BLE setup are rejected. This is a physical check for pool edits. Other management endpoints remain network-accessible. It cannot protect against reflashing or a compromised firmware image.
 
+## OLED Studio
+
+Settings > Display contains the OLED brightness and layout controls. Use the existing Sleep setting to switch off the panel; the optional screensaver instead dims it after inactivity. Night dimming uses its own UTC interval and applies only after NTP has synchronized; it does not change mining or quiet hours. Both dim levels can only lower the configured daytime brightness. Safety/connection screens, identify, block notifications and the physical confirmation bypass dimming and raise brightness to at least 50%. BOOT resets inactivity.
+
+Select carousel pages and a 5–60 s rotation interval. Legacy fixed-page mode in Operations overrides the carousel. Graphs are opt-in and show up to 16 readings sampled every 5 s; missing data is omitted and long interruptions reset the history. Hashrate bars scale to the observed maximum; ASIC and VR temperatures use a scale of at least 100°C. Graphs require a panel at least 64 pixels wide and 32 pixels high. On unsupported orientations the carousel falls back to available text pages. LCD and virtual displays retain their original behavior. The OLED layout is stored separately from manual settings and does not require rebooting. It is not included in the Operations preferences backup.
+
 ## Performance tuning
 
 Use Performance profiles in Operations to edit or recall one of three numbered presets. Save stores the preset without starting a tune; Start AutoTune and Run benchmark submit the current values separately. The power target is estimated; the existing cap and the selected safety envelope always take priority. Benchmark results are volatile; export them before rebooting or running another benchmark. See [AutoTune limits and validation](AUTOTUNE.md). No external service is required.

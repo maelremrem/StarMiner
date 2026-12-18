@@ -27,6 +27,7 @@ static unsigned benchmark_state;
 static atomic_int recall;
 static atomic_bool synced, night;
 static atomic_uint oled_brightness = 50;
+static OledStudio oled_studio = {.pages=15,.interval=10,.start=1320,.end=420,.night_level=15,.idle_level=10};
 static CandidateStatus candidates;
 
 void ops_candidate(int height, double difficulty)
@@ -75,6 +76,20 @@ uint16_t ops_brightness(void)
     return (uint16_t)atomic_load(&oled_brightness);
 }
 
+OledStudio ops_oled_studio(void)
+{
+    portENTER_CRITICAL(&mux);
+    OledStudio copy=oled_studio;
+    portEXIT_CRITICAL(&mux);
+    return copy;
+}
+
+bool ops_oled_night(void)
+{
+    time_t now=time(NULL);
+    return oled_night_active(ops_oled_studio(),synced,(unsigned)(now/60%1440));
+}
+
 static bool persist(const char *name, const void *value, size_t size)
 {
     nvs_handle_t h;
@@ -100,6 +115,10 @@ void ops_init(void)
         if(nvs_get_blob(h,"oledbright",&brightness,&n)==ESP_OK &&
            n==sizeof(brightness) && brightness>=10 && brightness<=100)
             atomic_store(&oled_brightness,brightness);
+        OledStudio studio;
+        n=sizeof(studio);
+        if(nvs_get_blob(h,"oledstudio1",&studio,&n)==ESP_OK && n==sizeof(studio) && oled_studio_valid(studio))
+            oled_studio=studio;
         AtOptions presets[3];
         n=sizeof(presets);
         if(nvs_get_blob(h,"perfprofiles1",presets,&n)==ESP_OK && n==sizeof(presets) &&
@@ -313,6 +332,27 @@ static void add_options(cJSON *obj, AtOptions o)
     cJSON_AddNumberToObject(obj,"adaptive",o.adaptive);
 }
 
+#define OLED_FIELDS(X) X(pages) X(interval) X(night) X(start) X(end) X(night_level) X(idle_seconds) X(idle_level)
+
+static bool read_oled_studio(const cJSON *obj, OledStudio *out)
+{
+    if(!cJSON_IsObject(obj)) return false;
+    OledStudio next={0};
+    unsigned count=0;
+    cJSON *item;
+    cJSON_ArrayForEach(item,obj){
+        if(!cJSON_IsNumber(item) || item->valueint!=item->valuedouble ||
+           item->valueint<0 || item->valueint>UINT16_MAX) return false;
+#define SET_OLED(k) if(!strcmp(item->string,#k)){ if(cJSON_GetObjectItemCaseSensitive(obj,#k)!=item) return false; next.k=item->valueint; count++; continue; }
+        OLED_FIELDS(SET_OLED)
+#undef SET_OLED
+        return false;
+    }
+    if(count!=8 || !oled_studio_valid(next)) return false;
+    *out=next;
+    return true;
+}
+
 static esp_err_t write_ops(httpd_req_t *req,GlobalState *g,cJSON *root)
 {
     if(!cJSON_IsObject(root) || !root->child) goto invalid;
@@ -336,6 +376,19 @@ static esp_err_t write_ops(httpd_req_t *req,GlobalState *g,cJSON *root)
             memcpy(custom,next,sizeof(next));
             portEXIT_CRITICAL(&mux);
         } else if(!POWER_AUTOTUNE_request_options(options,bench!=NULL)) goto invalid;
+        return httpd_resp_sendstr(req,"{}");
+    }
+    cJSON *studio=cJSON_GetObjectItemCaseSensitive(root,"oledStudio");
+    if(studio){
+        OledStudio next;
+        if(root->child->next || !display_brightness_supported() || !read_oled_studio(studio,&next)) goto invalid;
+        OledStudio previous=ops_oled_studio();
+        if(memcmp(&previous,&next,sizeof(next))!=0){
+            if(!persist("oledstudio1",&next,sizeof(next))) return httpd_resp_send_500(req);
+            portENTER_CRITICAL(&mux);
+            oled_studio=next;
+            portEXIT_CRITICAL(&mux);
+        }
         return httpd_resp_sendstr(req,"{}");
     }
     cJSON *brightness=cJSON_GetObjectItemCaseSensitive(root,"oledBrightness");
@@ -441,6 +494,12 @@ esp_err_t ops_http(httpd_req_t *req)
         cJSON_AddNumberToObject(row,"jth",results[i].jth);
         cJSON_AddItemToArray(rows,row);
     }
+    OledStudio studio=ops_oled_studio();
+    cJSON *oled=cJSON_AddObjectToObject(root,"oledStudio");
+#define ADD_OLED(k) cJSON_AddNumberToObject(oled,#k,studio.k);
+    OLED_FIELDS(ADD_OLED)
+#undef ADD_OLED
+    cJSON_AddBoolToObject(root,"oledNightActive",ops_oled_night());
     cJSON_AddNumberToObject(root,"oledBrightness",ops_brightness());
     cJSON_AddBoolToObject(root,"oledBrightnessSupported",display_brightness_supported());
     cJSON_AddBoolToObject(root,"quietActive",night);

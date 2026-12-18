@@ -1,5 +1,6 @@
 #include <inttypes.h>
 #include <string.h>
+#include <math.h>
 #include "esp_log.h"
 #include "operations.h"
 #include "esp_err.h"
@@ -27,6 +28,9 @@ typedef enum {
     SCR_STATS,
     SCR_MINING,
     SCR_WIFI,
+    SCR_HASH_GRAPH,
+    SCR_ASIC_GRAPH,
+    SCR_VR_GRAPH,
     MAX_SCREENS,
 } screen_t;
 
@@ -55,7 +59,7 @@ static uint8_t osmu_logo_inverted_map[OSMU_LOGO_INVERTED_SIZE];
 static bool inverted_logos_ready;
 
 static lv_obj_t * screens[MAX_SCREENS];
-static int delays_ms[MAX_SCREENS] = {0, 0, 0, 0, 0, 1000, 3000, 3000, 10000, 10000, 10000, 10000};
+static int delays_ms[MAX_SCREENS] = {0, 0, 0, 0, 0, 1000, 3000, 3000, 10000, 10000, 10000, 10000, 10000, 10000, 10000};
 
 static int current_screen_time_ms;
 static int current_screen_delay_ms;
@@ -103,6 +107,11 @@ static lv_obj_t *wifi_rssi_value_label;
 static lv_obj_t *wifi_signal_strength_label;
 static lv_obj_t *wifi_uptime_label;
 
+static lv_obj_t *graph_labels[3];
+static lv_obj_t *graph_bars[3][OLED_GRAPH_POINTS];
+static float graph_values[3][OLED_GRAPH_POINTS];
+static unsigned graph_count, graph_head;
+static int64_t graph_last;
 static lv_obj_t *notification_label;
 static lv_obj_t *identify_image;
 
@@ -531,6 +540,85 @@ static lv_obj_t * create_scr_wifi() {
     return scr;
 }
 
+static bool graph_supported(void)
+{
+    return display_brightness_supported() && lv_display_get_horizontal_resolution(NULL)>=64 &&
+        lv_display_get_vertical_resolution(NULL)>=32;
+}
+
+static uint16_t carousel_pages(void)
+{
+    uint16_t pages=display_brightness_supported()?ops_oled_studio().pages:15;
+    if(!graph_supported() || !screens[SCR_HASH_GRAPH]) pages &= 15;
+    return pages?pages:2;
+}
+
+static lv_obj_t *create_scr_graph(unsigned metric)
+{
+    lv_obj_t *scr=lv_obj_create(NULL);
+    lv_obj_set_style_pad_all(scr,0,LV_PART_MAIN);
+    lv_obj_remove_flag(scr,LV_OBJ_FLAG_SCROLLABLE);
+    graph_labels[metric]=lv_label_create(scr);
+    lv_obj_set_width(graph_labels[metric],LV_HOR_RES-12);
+    lv_label_set_long_mode(graph_labels[metric],LV_LABEL_LONG_CLIP);
+    lv_obj_set_pos(graph_labels[metric],0,0);
+    for(unsigned i=0;i<OLED_GRAPH_POINTS;i++){
+        lv_obj_t *bar=lv_obj_create(scr);
+        graph_bars[metric][i]=bar;
+        lv_obj_remove_flag(bar,LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_style_bg_color(bar,lv_color_white(),LV_PART_MAIN);
+        lv_obj_set_style_bg_opa(bar,LV_OPA_COVER,LV_PART_MAIN);
+        lv_obj_set_style_border_width(bar,0,LV_PART_MAIN);
+        lv_obj_set_style_radius(bar,0,LV_PART_MAIN);
+        lv_obj_add_flag(bar,LV_OBJ_FLAG_HIDDEN);
+    }
+    return scr;
+}
+
+static void update_graphs(SystemModule *sys, PowerManagementModule *pm)
+{
+    if(!graph_supported() || !graph_labels[0]) return;
+    int64_t now=esp_timer_get_time();
+    if(now-graph_last<5000000) return;
+    if(now-graph_last>10000000) graph_count=graph_head=0;
+    graph_last=now;
+    float values[]={sys->mining_paused?0:sys->pools_unavailable?NAN:sys->current_hashrate,pm->chip_temp_avg,pm->vr_temp};
+    for(unsigned k=0;k<3;k++){
+        float v=values[k];
+        graph_values[k][graph_head]=isfinite(v) && (k?v>0:v>=0)?v:NAN;
+    }
+    graph_head=(graph_head+1)%OLED_GRAPH_POINTS;
+    if(graph_count<OLED_GRAPH_POINTS) graph_count++;
+
+    int width=lv_display_get_horizontal_resolution(NULL);
+    int height=lv_display_get_vertical_resolution(NULL)-10;
+    int step=width/OLED_GRAPH_POINTS;
+    const char *titles[]={"GH/s","ASIC C","VR C"};
+    for(unsigned k=0;k<3;k++){
+        float max=k?100.0f:1.0f;
+        for(unsigned i=0;i<graph_count;i++){
+            float v=graph_values[k][(graph_head+OLED_GRAPH_POINTS-graph_count+i)%OLED_GRAPH_POINTS];
+            if(isfinite(v)) max=fmaxf(max,v);
+        }
+        float latest=graph_values[k][(graph_head+OLED_GRAPH_POINTS-1)%OLED_GRAPH_POINTS];
+        if(isfinite(latest)) lv_label_set_text_fmt(graph_labels[k],"%s %.0f",titles[k],latest);
+        else lv_label_set_text_fmt(graph_labels[k],"%s --",titles[k]);
+        for(unsigned i=0;i<OLED_GRAPH_POINTS;i++){
+            lv_obj_t *bar=graph_bars[k][i];
+            float v=i<graph_count?graph_values[k][(graph_head+OLED_GRAPH_POINTS-graph_count+i)%OLED_GRAPH_POINTS]:NAN;
+            if(!isfinite(v)){
+                lv_obj_add_flag(bar,LV_OBJ_FLAG_HIDDEN);
+                continue;
+            }
+            int h=(int)(height*fminf(1.f,v/max));
+            if(h<1) h=1;
+            lv_obj_set_size(bar,step-1,h);
+            lv_obj_set_pos(bar,(OLED_GRAPH_POINTS-graph_count+i)*step,10+height-h);
+            lv_obj_remove_flag(bar,LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+}
+
 static void scr_create_overlay()
 {
     identify_image = lv_img_create(lv_layer_top());
@@ -656,15 +744,19 @@ void screen_next()
         return;
     }
 
-    screen_t next_scr = get_current_screen();
-    do {
-        next_scr++;
-
-        if (next_scr == MAX_SCREENS) {
-            next_scr = SCR_CAROUSEL_START;
+    int next_scr = get_current_screen();
+    uint16_t pages=carousel_pages();
+    for(int attempt=0;attempt<MAX_SCREENS;attempt++){
+        if(++next_scr>=MAX_SCREENS) next_scr=SCR_CAROUSEL_START;
+        if(next_scr>=SCR_CAROUSEL_START && !(pages & (1U<<(next_scr-SCR_CAROUSEL_START)))) continue;
+        if(!screens[next_scr] || !lv_obj_is_valid(screens[next_scr])) continue;
+        if(screen_show((screen_t)next_scr)){
+            current_screen_time_ms=0;
+            return;
         }
-
-    } while (!screen_show(next_scr));
+    }
+    screen_show(SCR_STATS);
+    current_screen_time_ms=0;
 }
 
 static void screen_update_cb(lv_timer_t * timer)
@@ -703,7 +795,11 @@ static void screen_update_cb(lv_timer_t * timer)
     if (ops.sleep && ops_quiet() && current_screen >= SCR_CAROUSEL_START &&
         inactive_time>=BUTTON_WAKE_MS && !is_identify_mode && !module->show_new_block) enable_display=false;
     uint32_t challenge=ops_challenge();
-    display_on(enable_display || challenge);
+    bool attention=challenge || module->show_new_block || is_identify_mode || module->ap_enabled ||
+        !module->is_connected || module->is_firmware_update || module->asic_status ||
+        GLOBAL_STATE->SELF_TEST_MODULE.is_active || module->overheat_mode ||
+        module->hardware_fault || module->power_fault;
+    display_on_context(enable_display || challenge || (display_brightness_supported() && attention), attention, inactive_time);
     if (!challenge || module->show_new_block || is_identify_mode || module->ap_enabled ||
         !module->is_connected || module->is_firmware_update || module->asic_status ||
         GLOBAL_STATE->SELF_TEST_MODULE.is_active || module->overheat_mode)
@@ -791,6 +887,7 @@ static void screen_update_cb(lv_timer_t * timer)
     current_screen_time_ms += SCREEN_UPDATE_MS;
 
     PowerManagementModule * power_management = &GLOBAL_STATE->POWER_MANAGEMENT_MODULE;
+    update_graphs(module,power_management);
 
     if (use_stats_background()) {
         update_stats_background_labels(module, power_management);
@@ -934,6 +1031,14 @@ static void screen_update_cb(lv_timer_t * timer)
         if (current_screen!=page) screen_show(page);
         return;
     }
+    if(display_brightness_supported() && current_screen>=SCR_CAROUSEL_START && current_screen<MAX_SCREENS){
+        OledStudio studio=ops_oled_studio();
+        if(!(carousel_pages() & (1U<<(current_screen-SCR_CAROUSEL_START)))){
+            screen_next();
+            return;
+        }
+        current_screen_delay_ms=studio.interval*1000;
+    }
     if (current_screen_time_ms <= current_screen_delay_ms) {
         return;
     }
@@ -943,6 +1048,7 @@ static void screen_update_cb(lv_timer_t * timer)
 
 void screen_button_press() 
 {
+    lv_display_trigger_activity(NULL);
     if (GLOBAL_STATE->SYSTEM_MODULE.identify_mode_time_ms > 0) {
         GLOBAL_STATE->SYSTEM_MODULE.identify_mode_time_ms = 0;
     } else if (use_stats_background()) {
@@ -1006,6 +1112,11 @@ esp_err_t screen_start(GlobalState * global_state)
             screens[SCR_STATS] = create_scr_stats();
             screens[SCR_MINING] = create_scr_mining();
             screens[SCR_WIFI] = create_scr_wifi();
+            if(graph_supported()){
+                screens[SCR_HASH_GRAPH]=create_scr_graph(0);
+                screens[SCR_ASIC_GRAPH]=create_scr_graph(1);
+                screens[SCR_VR_GRAPH]=create_scr_graph(2);
+            }
 
             scr_create_overlay();
 

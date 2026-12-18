@@ -49,6 +49,27 @@ describe('OLED brightness', () => {
     http.expectNone('/api/system/controls');
   });
 
+  it('keeps at least one carousel page and saves a validated OLED layout independently', () => {
+    const studio={pages:1,interval:10,night:0,start:1320,end:420,night_level:15,idle_seconds:0,idle_level:10};
+    http.expectOne('/api/system/controls').flush({oledBrightness:35,oledBrightnessSupported:true,oledStudio:studio});
+    page.togglePage(0);
+    expect(page.studio?.pages).toBe(1);
+    page.togglePage(4);
+    expect(page.studio?.pages).toBe(17);
+    page.studio!.night=1;
+    page.studio!.end=1320;
+    expect(page.studioValid).toBeFalse();
+    page.saveStudio();
+    http.expectNone('/api/system/controls');
+    page.changeTime('end','07:00');
+    page.saveStudio();
+    const req=http.expectOne('/api/system/controls');
+    expect(req.request.body).toEqual({oledStudio:{...studio,pages:17,night:1}});
+    req.flush({});
+    expect(page.saving).toBeFalse();
+    expect(page.studioSaved).toBe(page.studioJson);
+  });
+
   it('retains the saved value after a rejected write', () => {
     http.expectOne('/api/system/controls').flush({oledBrightness: 35, oledBrightnessSupported: true});
     page.brightness = 90;

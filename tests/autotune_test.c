@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 #include "autotune.h"
+#include "../main/oled_studio.h"
 
 static AtSample good(AtPoint p) {
     return (AtSample){.chip=58,.vr=72,.vin=12000,.core=p.mv,.current=15000,
@@ -140,5 +141,28 @@ int main(void) {
         assert(s.point.mhz<=450);
     }
     assert(s.phase==AT_STABLE);
-    puts("AutoTune tests passed");
+    OledStudio studio={.pages=15,.interval=10,.night=1,.start=1320,.end=420,
+        .night_level=15,.idle_seconds=60,.idle_level=10};
+    assert(oled_studio_valid(studio));
+    assert(!oled_night_active(studio,false,1380));
+    assert(oled_night_active(studio,true,1380));
+    assert(oled_night_active(studio,true,0));
+    assert(!oled_night_active(studio,true,420));
+    assert(oled_effective_level(studio,80,true,0,false)==15);
+    assert(oled_effective_level(studio,80,true,60000,false)==10);
+    assert(oled_effective_level(studio,10,false,60000,true)==50);
+    assert(oled_effective_level(studio,80,true,60000,true)==80);
+    assert(oled_effective_level(studio,10,true,0,false)==10);
+    studio.pages=0;
+    assert(!oled_studio_valid(studio));
+    studio.pages=127;
+    assert(oled_studio_valid(studio));
+    studio.start=studio.end;
+    assert(!oled_studio_valid(studio));
+    studio.night=0;
+    studio.idle_seconds=14;
+    assert(!oled_studio_valid(studio));
+    studio.idle_seconds=0;
+    assert(oled_studio_valid(studio));
+    puts("AutoTune and OLED policy tests passed");
 }

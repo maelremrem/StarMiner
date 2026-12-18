@@ -1,17 +1,66 @@
 @if(supported){
-  <div class="card">
-    <h2>{{ tr('Display') }}</h2>
-    <div class="flex flex-wrap items-center gap-3">
-      <label for="oled-brightness">{{ tr('OLED brightness') }}</label>
-      <input id="oled-brightness" type="range" min="10" max="100" step="1"
-        [value]="brightness" [disabled]="saving"
-        (input)="brightness = $any($event.target).valueAsNumber; notice = ''; error = ''">
-      <span>{{brightness}} %</span>
-      <button type="button" class="btn btn-primary" [disabled]="saving || brightness === saved" (click)="save()">{{ tr('Save') }}</button>
+  <div class="flex flex-col md:flex-row md:items-center mb-4 gap-2">
+    <label class="w-full md:w-2/12 font-medium">{{ tr('OLED brightness') }}</label>
+    <div class="w-full md:w-10/12">
+      <label class="block mb-1">{{brightness}} %</label>
+      <app-slider [min]="10" [max]="100" [step]="1" [(ngModel)]="brightness" [ngModelOptions]="{standalone:true}"
+        [disabled]="saving" (ngModelChange)="notice='';error=''"></app-slider>
+      <button type="button" class="btn" [disabled]="saving || brightness === saved" (click)="save()">{{ tr('Save brightness') }}</button>
+      <small class="block mt-1">{{ tr('Applies while the display is awake. No restart required.') }}</small>
+      @if(notice){<p role="status">{{ tr(notice) }}</p>}
+      @if(error){<p role="alert" class="text-red-500">{{ tr(error) }}</p>}
     </div>
-    <p>{{ tr('Applies while the display is awake. No restart required.') }}</p>
-    @if(notice){<p role="status">{{ tr(notice) }}</p>}
-    @if(error){<p role="alert" class="text-red-500">{{ tr(error) }}</p>}
   </div>
+  @if(studio;as s){
+    <div class="flex flex-col md:flex-row md:items-start mb-4 gap-2">
+      <label class="w-full md:w-2/12 font-medium">{{tr('OLED pages')}}</label>
+      <div class="w-full md:w-10/12">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          @for(page of pages;track $index){
+            <label class="flex items-center gap-2"><input type="checkbox" [checked]="pageEnabled($index)" [disabled]="saving"
+              (change)="togglePage($index)">{{tr(page)}}</label>
+          }
+        </div>
+        <small class="block mt-1">{{tr('Graphs need a display at least 64 pixels wide.')}}</small>
+        @if(fixedPage){<p>{{tr('A fixed page in Operations overrides rotation. Select Rotate there to use these pages.')}}</p>}
+      </div>
+    </div>
+    <div class="flex flex-col md:flex-row md:items-center mb-4 gap-2">
+      <label class="w-full md:w-2/12 font-medium">{{tr('Rotation interval')}}</label>
+      <div class="w-full md:w-10/12"><label>{{s.interval}} s</label>
+        <app-slider [min]="5" [max]="60" [step]="5" [(ngModel)]="s.interval" [ngModelOptions]="{standalone:true}" [disabled]="saving"></app-slider>
+      </div>
+    </div>
+    <div class="flex flex-col md:flex-row md:items-start mb-4 gap-2">
+      <label class="w-full md:w-2/12 font-medium">{{tr('OLED night mode')}}</label>
+      <div class="w-full md:w-10/12">
+        <label class="flex items-center gap-2"><input type="checkbox" [checked]="s.night===1" [disabled]="saving" (change)="s.night=s.night?0:1">{{tr('Enable night dimming')}}</label>
+        @if(s.night){
+          <div class="flex flex-wrap gap-2 items-center my-2">
+            <label>UTC <input type="time" [value]="time(s.start)" [disabled]="saving" (change)="changeTime('start',$any($event.target).value)"></label>
+            <label>– <input type="time" [value]="time(s.end)" [disabled]="saving" (change)="changeTime('end',$any($event.target).value)"></label>
+          </div>
+          <label>{{s.night_level}} %</label>
+          <app-slider [min]="10" [max]="100" [(ngModel)]="s.night_level" [ngModelOptions]="{standalone:true}" [disabled]="saving"></app-slider>
+          @if(!clockReady){<small>{{tr('Waiting for NTP time synchronization.')}}</small>}
+        }
+      </div>
+    </div>
+    <div class="flex flex-col md:flex-row md:items-start mb-4 gap-2">
+      <label class="w-full md:w-2/12 font-medium">{{tr('OLED screensaver')}}</label>
+      <div class="w-full md:w-10/12">
+        <label>{{tr('Dim after inactivity')}} <select [(ngModel)]="s.idle_seconds" [ngModelOptions]="{standalone:true}" [disabled]="saving" class="input-text">
+          @for(sec of [0,15,30,60,120,300,600];track sec){<option [ngValue]="sec">{{sec?sec+' s':tr('Disabled')}}</option>}
+        </select></label>
+        @if(s.idle_seconds){
+          <label class="block mt-2">{{s.idle_level}} %</label>
+          <app-slider [min]="10" [max]="100" [(ngModel)]="s.idle_level" [ngModelOptions]="{standalone:true}" [disabled]="saving"></app-slider>
+        }
+        <small class="block mt-1">{{tr('BOOT wakes the OLED. Sleep and safety alerts take priority.')}}</small>
+      </div>
+    </div>
+    <button type="button" class="btn" [disabled]="saving || !studioValid || studioSaved===studioJson" (click)="saveStudio()">{{tr('Save OLED layout')}}</button>
+    @if(studioNotice){<p role="status">{{tr(studioNotice)}}</p>}
+  }
 }
-@if(!supported && error){<p role="alert">{{ tr(error) }}</p>}
+@if(!supported && error){<p role="alert">{{tr(error)}}</p>}
