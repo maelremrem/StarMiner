@@ -25,7 +25,22 @@
       appTooltip="{{ tr('Hostname') }}"
     >{{info.hostname}}</span>
     @if (!isAPMode) {
-      <ul class="flex ml-auto list-none p-0 m-0 gap-6 lg:order-2">
+      <ul class="flex ml-auto list-none p-0 m-0 gap-3 md:gap-5 lg:order-2">
+        @if (alerts.length) {
+          <li class="flex items-center">
+            <details #alertsPanel (keydown.escape)="alertsPanel.open=false">
+              <summary class="relative cursor-pointer list-none text-red-500" [attr.aria-label]="tr('Active alerts') + ' ' + alerts.length">
+                <i class="pi pi-bell text-xl"></i>
+                <span class="absolute -top-2 -right-2 rounded-full bg-red-600 px-1 text-xs text-white" aria-live="polite">{{alerts.length}}</span>
+              </summary>
+              <div class="absolute top-topbar right-2 max-w-[90vw] bg-bg-card border border-surface shadow-2xl p-4 rounded z-50">
+                <strong>{{tr('Active alerts')}}</strong>
+                @for (message of alerts; track message) { <p class="my-2">{{message}}</p> }
+                <a routerLink="/operations" class="underline" (click)="alertsPanel.open=false">{{tr('Operations')}}</a>
+              </div>
+            </details>
+          </li>
+        }
         @if (dashboardEdit.editMode$ | async) {
           <li class="hidden md:block">
             <a class="block py-2 text-main cursor-pointer"
@@ -84,15 +99,17 @@
             <wifi-icon [rssi]="info.wifiRSSI" />
           </a>
         </li>
-        <li>
-          <a class="block py-2 text-main cursor-pointer"
-            tooltipPosition="bottom"
-            [appTooltip]="isMiningPaused ? 'Resume Mining' : 'Pause Mining'"
-            (click)="toggleMiningPaused()"
-            >
-            <i class="pi text-xl block" [class]="isMiningPaused ? 'pi-play-circle' : 'pi-pause-circle'"></i>
-          </a>
-        </li>
+        @if (!info.recovery) {
+          <li>
+            <a class="block py-2 text-main cursor-pointer"
+              tooltipPosition="bottom"
+              [appTooltip]="isMiningPaused ? 'Resume Mining' : 'Pause Mining'"
+              (click)="toggleMiningPaused()"
+              >
+              <i class="pi text-xl block" [class]="isMiningPaused ? 'pi-play-circle' : 'pi-pause-circle'"></i>
+            </a>
+          </li>
+        }
         <li>
           <a class="block py-2 text-main cursor-pointer"
             tooltipPosition="bottom"

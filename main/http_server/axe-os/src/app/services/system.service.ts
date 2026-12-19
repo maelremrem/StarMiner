@@ -64,6 +64,7 @@ export class SystemApiService {
 
     return of(
       {
+        healthFlags: 0, recovery: false, autoTuneCap: 27,
         power: 11.670000076293945,
         autoTune: {supported: false, bestJth: 0, bestMhz: 0, bestMv: 0},
         voltage: 5208.75,

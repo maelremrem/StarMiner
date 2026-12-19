@@ -177,7 +177,8 @@
   </section>
   <section class="card">
     <h3>{{t('Device log · since boot','Journal local · depuis le démarrage')}}</h3>
+    <label><input type="checkbox" [(ngModel)]="alertsOnly">{{t('Alerts only','Alertes uniquement')}} · {{entries.length}}</label>
     <div class="records"><table><thead><tr><th>s</th><th>{{t('Event','Événement')}}</th><th>MHz</th><th>mV</th><th>J/TH</th></tr></thead>
-    <tbody>@for(e of ops.journal; track $index){<tr><td>{{e.second}}</td><td>{{e.event}}</td><td>{{e.mhz||'—'}}</td><td>{{e.mv||'—'}}</td><td>{{e.jth?(e.jth|number:'1.2-2'):'—'}}</td></tr>}</tbody></table></div>
+    <tbody>@for(e of entries; track $index){<tr><td>{{e.second}}</td><td>{{alertEvent(e.event) ?? e.event}}</td><td>{{e.mhz||'—'}}</td><td>{{e.mv||'—'}}</td><td>{{e.jth?(e.jth|number:'1.2-2'):'—'}}</td></tr>} @empty {<tr><td colspan="5">{{t('No matching events','Aucun événement correspondant')}}</td></tr>}</tbody></table></div>
   </section>
 }

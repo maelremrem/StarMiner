@@ -290,6 +290,20 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+def poll_info():
+    info = send(BASE+"/api/system/info")
+    if all(key in info for key in ("healthFlags", "recovery", "autoTuneCap")):
+        info["cap"] = info["autoTuneCap"]
+        return info
+    try:
+        ops = send(BASE+"/api/system/controls")
+        info.update(healthFlags=int(ops.get("healthFlags",0)), recovery=bool(ops.get("recovery")),
+                    cap=int(ops.get("settings",{}).get("cap",0)))
+    except Exception:
+        info.setdefault("healthFlags", latest.get("healthFlags",0))
+    return info
+
+
 def main():
     global latest
     db = db_open(DB)
@@ -311,13 +325,7 @@ def main():
             except Exception:
                 publish("ack", {"command":name,"accepted":False})
         try:
-            info = send(BASE+"/api/system/info")
-            try:
-                ops = send(BASE+"/api/system/controls")
-                info.update(healthFlags=int(ops.get("healthFlags",0)), recovery=bool(ops.get("recovery")),
-                            cap=int(ops.get("settings",{}).get("cap",0)))
-            except Exception:
-                info["healthFlags"] = latest.get("healthFlags",0)
+            info = poll_info()
             latest = ingest(db,info,int(time.time())) | {"up":1}
             publish("state",latest)
             publish("availability","online",True)

@@ -106,6 +106,22 @@ class BridgeTest(unittest.TestCase):
             b.command("cap_18")
             send.assert_called_once_with(b.BASE+"/api/system/controls",{"cap":18})
 
+    def test_live_health_uses_one_request(self):
+        for flags in (0, 3):
+            info = dict(self.info, healthFlags=flags, recovery=False, autoTuneCap=21)
+            with patch.object(b, "send", return_value=info) as send:
+                sample = b.ingest(self.db,b.poll_info(),100+flags)
+                send.assert_called_once_with(b.BASE+"/api/system/info")
+                self.assertEqual((sample["healthFlags"],sample["cap"]),(flags,21))
+
+    def test_legacy_controls_fallback(self):
+        ops = {"healthFlags":4,"recovery":True,"settings":{"cap":20}}
+        with patch.object(b,"send",side_effect=[self.info,ops]) as send:
+            sample = b.poll_info()
+            self.assertTrue(sample["recovery"])
+            self.assertEqual((sample["healthFlags"],sample["cap"]),(4,20))
+            self.assertEqual(send.call_count,2)
+
     def test_delivery(self):
         self.poll(100)
         self.info["candidateCount"]=3
