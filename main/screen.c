@@ -595,6 +595,9 @@ static lv_obj_t *create_scr_graph(unsigned metric)
     lv_obj_t *scr=lv_obj_create(NULL);
     lv_obj_set_style_pad_all(scr,0,LV_PART_MAIN);
     lv_obj_remove_flag(scr,LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_bg_color(scr,lv_color_white(),LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(scr,LV_OPA_COVER,LV_PART_MAIN);
+    lv_obj_set_style_text_color(scr,lv_color_black(),LV_PART_MAIN);
     graph_labels[metric]=lv_label_create(scr);
     lv_obj_set_width(graph_labels[metric],LV_HOR_RES-12);
     lv_label_set_long_mode(graph_labels[metric],LV_LABEL_LONG_CLIP);
@@ -603,7 +606,7 @@ static lv_obj_t *create_scr_graph(unsigned metric)
         lv_obj_t *bar=lv_obj_create(scr);
         graph_bars[metric][i]=bar;
         lv_obj_remove_flag(bar,LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_set_style_bg_color(bar,lv_color_white(),LV_PART_MAIN);
+        lv_obj_set_style_bg_color(bar,lv_color_black(),LV_PART_MAIN);
         lv_obj_set_style_bg_opa(bar,LV_OPA_COVER,LV_PART_MAIN);
         lv_obj_set_style_border_width(bar,0,LV_PART_MAIN);
         lv_obj_set_style_radius(bar,0,LV_PART_MAIN);
@@ -616,7 +619,7 @@ static void update_graphs(SystemModule *sys, PowerManagementModule *pm)
 {
     if(!graph_supported() || !graph_labels[0]) return;
     int64_t now=esp_timer_get_time();
-    if(now-graph_last<5000000) return;
+    if(graph_count && now-graph_last<5000000) return;
     if(now-graph_last>10000000) graph_count=graph_head=0;
     graph_last=now;
     float values[]={sys->mining_paused?0:sys->pools_unavailable?NAN:sys->current_hashrate,pm->chip_temp_avg,pm->vr_temp};
@@ -628,8 +631,7 @@ static void update_graphs(SystemModule *sys, PowerManagementModule *pm)
     if(graph_count<OLED_GRAPH_POINTS) graph_count++;
 
     int width=lv_display_get_horizontal_resolution(NULL);
-    int height=lv_display_get_vertical_resolution(NULL)-10;
-    int step=width/OLED_GRAPH_POINTS;
+    int height=lv_display_get_vertical_resolution(NULL);
     const char *titles[]={"GH/s","ASIC C","VR C"};
     for(unsigned k=0;k<3;k++){
         float max=k?100.0f:1.0f;
@@ -643,14 +645,13 @@ static void update_graphs(SystemModule *sys, PowerManagementModule *pm)
         for(unsigned i=0;i<OLED_GRAPH_POINTS;i++){
             lv_obj_t *bar=graph_bars[k][i];
             float v=i<graph_count?graph_values[k][(graph_head+OLED_GRAPH_POINTS-graph_count+i)%OLED_GRAPH_POINTS]:NAN;
-            if(!isfinite(v)){
+            OledBar rect;
+            if(!oled_graph_bar(width,height,OLED_GRAPH_POINTS-graph_count+i,v,max,&rect)){
                 lv_obj_add_flag(bar,LV_OBJ_FLAG_HIDDEN);
                 continue;
             }
-            int h=(int)(height*fminf(1.f,v/max));
-            if(h<1) h=1;
-            lv_obj_set_size(bar,step-1,h);
-            lv_obj_set_pos(bar,(OLED_GRAPH_POINTS-graph_count+i)*step,10+height-h);
+            lv_obj_set_size(bar,rect.w,rect.h);
+            lv_obj_set_pos(bar,rect.x,rect.y);
             lv_obj_remove_flag(bar,LV_OBJ_FLAG_HIDDEN);
         }
     }
