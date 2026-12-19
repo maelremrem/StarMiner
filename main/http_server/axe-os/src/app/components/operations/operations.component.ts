@@ -7,7 +7,7 @@ import { FormsModule } from '@angular/forms';
 import { firstValueFrom, timeout } from 'rxjs';
 import { SystemInfo } from '../../generated/models';
 import { getHttpErrorMessage } from '../../utils/error-handler';
-import { TEMPERATURE_CHART_COLORS } from 'src/models/chart-labels';
+import { HASHRATE_CHART_COLOR, TEMPERATURE_CHART_COLORS } from 'src/models/chart-labels';
 
 type Config = Record<string, number>;
 interface Point { mhz:number; mv:number }
@@ -279,6 +279,7 @@ export class OperationsComponent implements OnInit, OnDestroy {
     }catch{this.historyError=this.t('Check the bridge URL and permitted origin','Vérifie l’adresse du service et l’origine autorisée');}
   }
   get historyColor(){
+    if(this.metric===1)return HASHRATE_CHART_COLOR;
     return (this.metric===4 ? TEMPERATURE_CHART_COLORS.vrTemp :
       this.metric===3 ? TEMPERATURE_CHART_COLORS.asicTemp : undefined) ?? 'currentColor';
   }

@@ -23,6 +23,15 @@ export const CHART_LABELS = {
 
 export type ChartMetric = keyof typeof CHART_LABELS;
 
+export const HASHRATE_CHART_COLOR = '#14b8a6';
+
+export const CHART_DASHES: Partial<Record<ChartMetric, number[]>> = {
+  hashrate_1m: [2, 3],
+  hashrate_10m: [8, 4],
+  hashrate_1h: [12, 4, 2, 4],
+  vrTemp: [5, 3]
+};
+
 export const TEMPERATURE_CHART_COLORS: Partial<Record<ChartMetric, string>> = {
   asicTemp: '#f59e0b',
   asicTemp2: '#0ea5e9',

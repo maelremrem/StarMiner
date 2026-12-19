@@ -54,6 +54,8 @@ describe('Operations', () => {
     expect(report).not.toContain('private');
     expect(report).not.toContain('confirmation');
     expect(report).not.toContain('bootId');
+    page.metric=1;
+    expect(page.historyColor).toBe('#14b8a6');
     page.metric=4;
     expect(page.historyColor).toBe('#ef4444');
     page.metric=3;

@@ -21,7 +21,7 @@ import { SystemInfo as ISystemInfo, SystemStatistics as ISystemStatistics } from
 import { Title } from '@angular/platform-browser';
 import { AppChartComponent } from '../chart/app-chart.component';
 import { SelectOption } from 'src/app/models/select-option.model';
-import { CHART_LABELS, ChartMetric, ChartUnitGroups, CHART_LABEL_TO_METRIC, TEMPERATURE_CHART_COLORS } from 'src/models/chart-labels';
+import { CHART_LABELS, ChartMetric, ChartUnitGroups, CHART_LABEL_TO_METRIC, TEMPERATURE_CHART_COLORS, HASHRATE_CHART_COLOR, CHART_DASHES } from 'src/models/chart-labels';
 import { LocalStorageService } from 'src/app/local-storage.service';
 import { GridStack, GridItemHTMLElement } from 'gridstack';
 import { DashboardEditService, WidgetDef } from 'src/app/services/dashboard-edit.service';
@@ -605,7 +605,7 @@ export class HomeComponent implements OnInit, OnDestroy {
     const fillIndex = fill ? entries.findIndex(entry => !entry.hidden) : -1;
 
     return entries.map(({ labelKey, label, index, hidden }) => {
-      const borderColor = TEMPERATURE_CHART_COLORS[labelKey] ?? ((index === 0 || isScatter)
+      const borderColor = unit === 'hashrate' ? HASHRATE_CHART_COLOR : TEMPERATURE_CHART_COLORS[labelKey] ?? ((index === 0 || isScatter)
         ? baseColor
         : `color-mix(in srgb, ${baseColor} ${100 - index * 15}%, ${mixColor} ${index * 15}%)`);
       const backgroundColor = `color-mix(in srgb, ${borderColor}, transparent 81%)`;
@@ -619,7 +619,7 @@ export class HomeComponent implements OnInit, OnDestroy {
         borderColor,
         pointBackgroundColor: borderColor,
         pointBorderColor: borderColor,
-        borderDash: labelKey === 'vrTemp' ? [5, 3] : [],
+        borderDash: CHART_DASHES[labelKey] ?? [],
         tension: 0,
         showLine,
         pointRadius,
@@ -659,6 +659,12 @@ export class HomeComponent implements OnInit, OnDestroy {
     }
   }
 
+  private axisColor(control: string, fallback: string, neutral: string) {
+    const unit = this.form?.get(control)?.value;
+    if (unit === 'hashrate') return HASHRATE_CHART_COLOR;
+    return unit === 'temperature' ? neutral : fallback;
+  }
+
   private updateChartColors() {
     const documentStyle = getComputedStyle(document.documentElement);
     const textColorSecondary = documentStyle.getPropertyValue('--color-text-secondary').trim();
@@ -672,10 +678,10 @@ export class HomeComponent implements OnInit, OnDestroy {
     if (this.chartOptions) {
       this.chartOptions.scales.x.ticks.color = textColorSecondary;
       this.chartOptions.scales.x.grid.color = surfaceBorder;
-      this.chartOptions.scales.y.ticks.color = primaryColor;
+      this.chartOptions.scales.y.ticks.color = () => this.axisColor('chartY1Unit', primaryColor, textColorSecondary);
       this.chartOptions.scales.y.grid.color = surfaceBorder;
       // Match each axis to the colour of the series it scales.
-      this.chartOptions.scales.y2.ticks.color = axis2Color;
+      this.chartOptions.scales.y2.ticks.color = () => this.axisColor('chartY2Unit', axis2Color, textColorSecondary);
       this.chartOptions.scales.y2.grid.color = surfaceBorder;
     }
 
@@ -840,7 +846,7 @@ export class HomeComponent implements OnInit, OnDestroy {
           display: true,
           position: 'left',
           ticks: {
-            color: primaryColor,
+            color: () => this.axisColor('chartY1Unit', primaryColor, textColorSecondary),
             callback: (value: number) => {
               const y1Dataset = this.chartData?.datasets?.find((d: any) => d.yAxisID === 'y');
               return y1Dataset?.label ? HomeComponent.cbFormatValue(value, y1Dataset.label, {tickmark: true}) : value.toString();
@@ -857,7 +863,7 @@ export class HomeComponent implements OnInit, OnDestroy {
           display: true,
           position: 'right',
           ticks: {
-            color: axis2Color,
+            color: () => this.axisColor('chartY2Unit', axis2Color, textColorSecondary),
             callback: (value: number) => {
               const y2Dataset = this.chartData?.datasets?.find((d: any) => d.yAxisID === 'y2');
               return y2Dataset?.label ? HomeComponent.cbFormatValue(value, y2Dataset.label, {tickmark: true}) : value.toString();
