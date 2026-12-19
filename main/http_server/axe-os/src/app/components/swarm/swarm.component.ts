@@ -1,3 +1,4 @@
+import { healthWarnings } from 'src/models/miner-alerts';
 import { translate } from 'src/app/language';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { isFrequencyLow } from 'src/app/utils/common-functions';
@@ -673,6 +674,9 @@ private isIpAddress(value: string): boolean {
     const merged: any = {
       IP,
       ...existing,
+      healthFlags: 0,
+      recovery: false,
+      hardware_fault: null,
       power_fault: null,
       overheat_mode: null,
       isUsingFallbackStratum: null,
@@ -781,12 +785,16 @@ return this.swarm.filter(axe =>
     switch (true) {
       case !!axe.hardware_fault:
         return { color: 'red', msg: 'Hardware Fault' };
-      case !!axe.miningPaused:
-        return { color: 'yellow', msg: 'Paused' };
       case axe.overheat_mode === 1:
         return { color: 'red', msg: 'Overheated' };
       case !!axe.power_fault:
         return { color: 'red', msg: 'Power Fault' };
+      case !!axe.recovery:
+        return { color: 'red', msg: translate('Recovery mode') };
+      case !!axe.healthFlags:
+        return { color: 'orange', msg: healthWarnings(axe.healthFlags).join(' · ') || translate('Active alerts') };
+      case !!axe.miningPaused:
+        return { color: 'yellow', msg: 'Paused' };
       case isFrequencyLow(axe.frequency, axe.frequencyOptions):
         return { color: 'orange', msg: 'Frequency Low' };
       case axe.isUsingFallbackStratum === 1:

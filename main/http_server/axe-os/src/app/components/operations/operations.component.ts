@@ -1,3 +1,4 @@
+import { alertEvent, healthWarnings } from 'src/models/miner-alerts';
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { OPERATIONS_DEMO } from '../../services/system.service';
 import type { Observable } from 'rxjs';
@@ -79,15 +80,14 @@ export class OperationsComponent implements OnInit, OnDestroy {
       Number.isInteger(p.target) && p.target>=18 && p.target<=this.maxPerformanceWatts &&
       [0,1].includes(p.adaptive);
   }
-  get alerts(){
-    const flags=this.ops?.healthFlags ?? 0;
-    return [
-      this.t('Check fan speed','Vérifie la ventilation'),
-      this.t('Unstable supply voltage','Tension d’entrée instable'),
-      this.t('Low hashrate','Débit faible'),
-      this.t('Temperature warning','Température élevée'),
-      this.t('Invalid temperature reading','Sonde de température invalide')
-    ].filter((_,i)=>flags & (1<<i));
+  alertsOnly=false;
+  readonly alertEvent=alertEvent;
+
+  get alerts(){return healthWarnings(this.ops?.healthFlags);}
+
+  get entries(){
+    const log=this.ops?.journal ?? [];
+    return this.alertsOnly ? log.filter(row=>alertEvent(row.event)) : log;
   }
 
   exportPreset(){

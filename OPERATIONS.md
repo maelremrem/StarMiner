@@ -71,6 +71,10 @@ Review and commit only the public pin in main/ota_trust.h. Protect the release w
 
 **An OTA app upload does not replace the bootloader.** Automatic rollback requires a rollback-capable bootloader, a pending verification state and a usable previous image. This build enables ESP-IDF bootloader rollback for newly built bootloaders. A pending app checks web and hardware initialization, voltage telemetry and operating state for 30–90 seconds. Missing Internet access alone is allowed. Test both a successful update and a failed boot on a spare device with serial recovery available. Do not rely on rollback on an existing board until its bootloader and previous image are verified. Use only the application esp-miner.bin for browser OTA.
 
+## Live alerts
+
+A bell appears in the AxeOS header when the device reports a fault, recovery mode or an active health warning. Open it for details. In Operations, use Alerts only to filter the local journal without removing entries or dismissing faults. Swarm prioritizes hardware and power faults over a paused status. The new health flags, recovery state and configured AutoTune ceiling travel in the existing system info and WebSocket responses. The optional bridge falls back to the controls endpoint on older builds. No extra service is required for local alerts.
+
 ## Fleet monitoring and recovery
 
 On the supported 601a, Operations shows fan below 300 RPM for five active samples, supply outside 11–13 V or successive changes over 500 mV for three samples, throughput below 80% of expected for 60 samples, ASIC at 65 °C or VR at 85 °C and invalid temperature readings. Samples are at least one second apart while mining with work. These are diagnostic flags, independent of the existing hardware stops. The local journal includes preference, logo and profile changes. Automatic failback now waits for two consecutive successful primary probes. Forced fallback stays selected.

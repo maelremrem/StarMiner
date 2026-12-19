@@ -84,6 +84,9 @@ static void system_api_add_telemetry(yyjson_mut_doc *doc, yyjson_mut_val *root, 
     CandidateStatus events=ops_candidates();
     yyjson_mut_obj_add_uint(doc, root, "bootId", events.boot);
     yyjson_mut_obj_add_bool(doc, root, "quietActive", ops_quiet());
+    yyjson_mut_obj_add_uint(doc, root, "healthFlags", ops_health_flags());
+    yyjson_mut_obj_add_bool(doc, root, "recovery", ops_recovery());
+    yyjson_mut_obj_add_uint(doc, root, "autoTuneCap", ops_get().cap);
     yyjson_mut_obj_add_uint(doc, root, "candidateCount", events.count);
     yyjson_mut_obj_add_int(doc, root, "candidateHeight", events.height);
     yyjson_mut_obj_add_double(doc, root, "candidateDifficulty", isfinite(events.difficulty) ? events.difficulty : 0);
@@ -116,16 +119,19 @@ static void system_api_add_telemetry(yyjson_mut_doc *doc, yyjson_mut_val *root, 
     get_wifi_current_rssi(&rssi);
     yyjson_mut_obj_add_int(doc, root, "wifiRSSI", rssi);
 
-    // Faults
+    // WebSocket deltas must explicitly clear faults retained by live clients.
+    const char *power_fault = "";
     if (g->SYSTEM_MODULE.power_fault > 0) {
-        const char *fault = VCORE_get_fault_string(g);
-        if (fault) {
-            yyjson_mut_obj_add_strcpy(doc, root, "power_fault", fault);
-        }
+        const char *reason = VCORE_get_fault_string(g);
+        power_fault = reason && *reason ? reason : "Power fault";
     }
+    const char *hardware_fault = "";
     if (g->SYSTEM_MODULE.hardware_fault) {
-        yyjson_mut_obj_add_strcpy(doc, root, "hardware_fault", g->SYSTEM_MODULE.hardware_fault_msg);
+        const char *reason = g->SYSTEM_MODULE.hardware_fault_msg;
+        hardware_fault = *reason ? reason : "Hardware fault";
     }
+    yyjson_mut_obj_add_strcpy(doc, root, "power_fault", power_fault);
+    yyjson_mut_obj_add_strcpy(doc, root, "hardware_fault", hardware_fault);
 }
 
 static void system_api_add_config(yyjson_mut_doc *doc, yyjson_mut_val *root, GlobalState *g) {

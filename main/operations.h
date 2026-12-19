@@ -12,6 +12,7 @@ void ops_candidate(int height, double difficulty);
 CandidateStatus ops_candidates(void);
 void ops_init(void);
 bool ops_recovery(void);
+unsigned ops_health_flags(void);
 void ops_check_boot(GlobalState *g);
 void ops_snapshot(void);
 bool ops_boot_logo(uint8_t pixels[64]);

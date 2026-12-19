@@ -182,3 +182,18 @@ TEST_CASE("yyjson_diff_objects works with psram allocator", "[yyjson]")
     yyjson_mut_doc_free(new_doc);
     yyjson_mut_doc_free(doc);
 }
+
+TEST_CASE("yyjson_diff_objects transmits explicit fault clears", "[yyjson]")
+{
+    yyjson_mut_doc *old_doc = json_to_mut_doc("{\"power_fault\":\"VIN\",\"hardware_fault\":\"Fan\",\"temp\":55}");
+    yyjson_mut_doc *new_doc = json_to_mut_doc("{\"power_fault\":\"\",\"hardware_fault\":\"\",\"temp\":55}");
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    TEST_ASSERT_NOT_NULL(old_doc);
+    TEST_ASSERT_NOT_NULL(new_doc);
+    TEST_ASSERT_NOT_NULL(doc);
+    yyjson_mut_val *diff = yyjson_diff_objects(doc, yyjson_mut_doc_get_root(old_doc), yyjson_mut_doc_get_root(new_doc));
+    assert_json_val_equals(diff, "{\"power_fault\":\"\",\"hardware_fault\":\"\"}");
+    yyjson_mut_doc_free(doc);
+    yyjson_mut_doc_free(new_doc);
+    yyjson_mut_doc_free(old_doc);
+}
