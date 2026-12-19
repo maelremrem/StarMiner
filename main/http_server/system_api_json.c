@@ -84,6 +84,9 @@ static void system_api_add_telemetry(yyjson_mut_doc *doc, yyjson_mut_val *root, 
     CandidateStatus events=ops_candidates();
     yyjson_mut_obj_add_uint(doc, root, "bootId", events.boot);
     yyjson_mut_obj_add_bool(doc, root, "quietActive", ops_quiet());
+    yyjson_mut_obj_add_uint(doc, root, "healthFlags", ops_health_flags());
+    yyjson_mut_obj_add_bool(doc, root, "recovery", ops_recovery());
+    yyjson_mut_obj_add_uint(doc, root, "autoTuneCap", ops_get().cap);
     yyjson_mut_obj_add_uint(doc, root, "candidateCount", events.count);
     yyjson_mut_obj_add_int(doc, root, "candidateHeight", events.height);
     yyjson_mut_obj_add_double(doc, root, "candidateDifficulty", isfinite(events.difficulty) ? events.difficulty : 0);

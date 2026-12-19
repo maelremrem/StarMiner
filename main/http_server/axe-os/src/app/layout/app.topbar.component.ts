@@ -1,3 +1,4 @@
+import { liveAlerts } from 'src/models/miner-alerts';
 import { translate } from 'src/app/language';
 import { Component, ElementRef, Input, ViewChild, OnInit, OnDestroy } from '@angular/core';
 import { Observable, Subject, takeUntil } from 'rxjs';
@@ -27,6 +28,7 @@ export class AppTopBarComponent implements OnInit, OnDestroy {
   public info$: Observable<ISystemInfo>;
   public sensitiveDataHidden: boolean = false;
   public isMiningPaused: boolean = false;
+  public alerts: string[] = [];
   public isWidgetPanelOpen = false;
 
   @Input() isAPMode: boolean = false;
@@ -52,6 +54,7 @@ export class AppTopBarComponent implements OnInit, OnDestroy {
       });
 
     this.info$.pipe(takeUntil(this.destroy$)).subscribe((info: ISystemInfo) => {
+      this.alerts = liveAlerts(info);
       if ((info as any).miningPaused !== undefined) {
         this.isMiningPaused = (info as any).miningPaused;
       }

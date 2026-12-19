@@ -117,6 +117,7 @@ bool ops_boot_logo(uint8_t pixels[64])
 }
 
 bool ops_recovery(void) { return recovery; }
+unsigned ops_health_flags(void) { return atomic_load(&health); }
 
 void ops_check_boot(GlobalState *g)
 {
@@ -571,7 +572,7 @@ esp_err_t ops_http(httpd_req_t *req)
         LIST(ADD)
     }
 #undef ADD
-    cJSON_AddNumberToObject(root,"healthFlags",health);
+    cJSON_AddNumberToObject(root,"healthFlags",ops_health_flags());
     cJSON_AddNumberToObject(root,"crashes",crashes);
     cJSON_AddBoolToObject(root,"recovery",recovery);
     cJSON *perf=cJSON_AddObjectToObject(root,"performance");

@@ -111,6 +111,20 @@ describe('Operations', () => {
     expect(page.plot.start).toBe(1500);
   });
 
+  it('filters the journal without dropping entries or clearing active alerts', async () => {
+    const read=page.refresh();
+    http.expectOne('/api/system/controls').flush({
+      settings,healthFlags:2,journal:[{event:'fan_low'},{event:'validated'},{event:'health_clear'}]
+    });
+    http.expectOne('/api/system/info').flush({});
+    await read;
+    page.alertsOnly=true;
+    expect(page.entries.map(e=>e.event)).toEqual(['fan_low','health_clear']);
+    expect(page.alerts.length).toBe(1);
+    page.alertsOnly=false;
+    expect(page.entries.length).toBe(3);
+  });
+
   it('preserves edits while polling a device', async () => {
     page.dirty=true;
     page.cfg={cap:18};

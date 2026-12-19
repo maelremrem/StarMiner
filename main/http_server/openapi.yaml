@@ -727,6 +727,18 @@ components:
           format: int64
         quietActive:
           type: boolean
+        healthFlags:
+          type: integer
+          minimum: 0
+          description: Active warnings for fan (1), supply (2), hashrate (4), thermal (8) and sensor (16)
+        recovery:
+          type: boolean
+          description: Mining inhibited after repeated crashes until a deliberate restart
+        autoTuneCap:
+          type: integer
+          minimum: 18
+          maximum: 27
+          description: Configured AutoTune ceiling in watts, independent of the current target
         candidateCount:
           type: integer
           description: Local block candidates detected by mining since boot
