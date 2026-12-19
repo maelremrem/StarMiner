@@ -1,11 +1,13 @@
 import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { OPERATIONS_DEMO } from '../../services/system.service';
+import type { Observable } from 'rxjs';
 import { HttpClient } from '@angular/common/http';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom, timeout } from 'rxjs';
 import { SystemInfo } from '../../generated/models';
 import { getHttpErrorMessage } from '../../utils/error-handler';
-import { TEMPERATURE_CHART_COLORS } from 'src/models/chart-labels';
+import { HASHRATE_CHART_COLOR, TEMPERATURE_CHART_COLORS } from 'src/models/chart-labels';
 
 type Config = Record<string, number>;
 interface Point { mhz:number; mv:number }
@@ -16,6 +18,7 @@ interface PerformanceStatus {
   benchmarkStatus:'idle'|'running'|'complete'|'aborted'; results:BenchmarkResult[];
 }
 interface Ops {
+  healthFlags?:number; crashes?:number; recovery?:boolean; previousSettings?:Config;
   performance?:PerformanceStatus;
   settings:Config; signedUpdates:boolean; clockReady:boolean; storageError:boolean;
   quietActive:boolean; saved:Point[]; confirmation:number;
@@ -23,6 +26,8 @@ interface Ops {
   journal:(Point & {event:string;second:number;jth:number})[];
 }
 interface HistoryData {
+  hours?:number[][];
+  profiles?:[string,number,number,number,number][];
   points:number[][]; events:{event_type:string;timestamp:number;difficulty?:number}[];
   kwh:number; seconds:number; device:string;
 }
@@ -36,6 +41,7 @@ const range:Record<string,number[]> = {
   templateUrl:'./operations.component.html',styleUrls:['./operations.component.scss']
 })
 export class OperationsComponent implements OnInit, OnDestroy {
+  private mock=inject(OPERATIONS_DEMO);
   private http=inject(HttpClient);
   private timer?: ReturnType<typeof setInterval>;
   private reading=false;
@@ -53,6 +59,10 @@ export class OperationsComponent implements OnInit, OnDestroy {
   days=1;
   metric=1;
   history?:HistoryData;
+  zoom=100;
+  offset=0;
+  overlay=true;
+  readonly colors=TEMPERATURE_CHART_COLORS;
   historyError='';
   profiles=['Eco','Balanced','Performance'];
   slot=1;
@@ -69,6 +79,37 @@ export class OperationsComponent implements OnInit, OnDestroy {
       Number.isInteger(p.target) && p.target>=18 && p.target<=this.maxPerformanceWatts &&
       [0,1].includes(p.adaptive);
   }
+  get alerts(){
+    const flags=this.ops?.healthFlags ?? 0;
+    return [
+      this.t('Check fan speed','Vérifie la ventilation'),
+      this.t('Unstable supply voltage','Tension d’entrée instable'),
+      this.t('Low hashrate','Débit faible'),
+      this.t('Temperature warning','Température élevée'),
+      this.t('Invalid temperature reading','Sonde de température invalide')
+    ].filter((_,i)=>flags & (1<<i));
+  }
+
+  exportPreset(){
+    if(!this.validPerformance)return;
+    const {profile,maxMHz,minMv,target,adaptive}=this.performance;
+    this.download('starminer-profile.json',{format:'starminer-profile-v1',profile,maxMHz,minMv,target,adaptive});
+  }
+
+  async importPreset(input:HTMLInputElement){
+    const file=input.files?.[0];input.value='';if(!file)return;
+    try{
+      if(file.size>1024)throw Error();
+      const raw=JSON.parse(await file.text());
+      if(raw.format!=='starminer-profile-v1' || Object.keys(raw).length!==6)throw Error();
+      const {profile,maxMHz,minMv,target,adaptive}=raw;
+      const previous=this.performance;
+      this.performance={profile,maxMHz,minMv,target,adaptive};
+      if(!this.validPerformance){this.performance=previous;throw Error();}
+      this.performanceNotice=this.t('Review then save','Vérifie les valeurs puis enregistre');
+    }catch{this.performanceNotice=this.t('Invalid profile','Profil invalide');}
+  }
+
   loadPreset(){
     const p=this.ops?.performance?.profiles[this.slot-1];
     if(p)this.performance={...p};
@@ -124,9 +165,10 @@ export class OperationsComponent implements OnInit, OnDestroy {
     if(this.reading)return;
     this.reading=true;
     try{
+      const controls: Observable<Ops> = this.mock?.mockOperations() ?? this.http.get<Ops>('/api/system/controls');
       const [ops,info]=await Promise.all([
-        firstValueFrom(this.http.get<Ops>('/api/system/controls').pipe(timeout(7000))),
-        firstValueFrom(this.http.get<SystemInfo>('/api/system/info').pipe(timeout(7000)))]);
+        firstValueFrom(controls.pipe(timeout(7000))),
+        firstValueFrom((this.mock?.getInfo() ?? this.http.get<SystemInfo>('/api/system/info')).pipe(timeout(7000)))]);
       this.ops=ops;this.info=info;
       if(!this.performanceLoaded && ops.performance?.supported){this.loadPreset();this.performanceLoaded=true;}
       if(!this.dirty)this.cfg={...ops.settings};
@@ -176,6 +218,7 @@ export class OperationsComponent implements OnInit, OnDestroy {
         profile:at.profile,phase:at.phase,busy:at.busy,frequency:at.frequency,voltage:at.voltage,
         stableFrequency:at.stableFrequency,stableVoltage:at.stableVoltage,bestJth:at.bestJth
       }:undefined,
+      health:{flags:o.healthFlags,crashes:o.crashes,recovery:o.recovery},
       controls:{quietActive:o.quietActive,storageError:o.storageError,signedUpdates:o.signedUpdates,
         oledBrightness:o.oledBrightness, oledBrightnessSupported:o.oledBrightnessSupported}
     };
@@ -201,15 +244,24 @@ export class OperationsComponent implements OnInit, OnDestroy {
       if(file.size>4096)throw Error();
       const raw=JSON.parse(await file.text());
       if(raw.format!=='starminer-ops-v1')throw Error();
-      const next={...this.cfg};
-      for(const [key,[min,max]] of Object.entries(range)){
-        const n=raw.settings[key];if(!Number.isInteger(n)||n<min||n>max)throw Error();
-        next[key]=n;
-      }
-      this.cfg=next;this.dirty=true;this.notice=this.t('Review then save','Vérifie les valeurs puis enregistre');
+      this.stageBackup(raw.settings);
     }catch{this.notice=this.t('Invalid backup','Sauvegarde invalide');}
   }
+  stageBackup(settings:Config){
+    const next={...this.cfg};
+    for(const [key,[min,max]] of Object.entries(range)){
+      const n=settings?.[key];
+      if(!Number.isInteger(n)||n<min||n>max){
+        this.notice=this.t('Invalid backup','Sauvegarde invalide');
+        return;
+      }
+      next[key]=n;
+    }
+    this.cfg=next;this.dirty=true;this.notice=this.t('Review then save','Vérifie les valeurs puis enregistre');
+  }
+
   async loadHistory(){
+    this.zoom=100;this.offset=0;
     this.historyError='';this.history=undefined;
     if(!this.bridge){localStorage.removeItem('axe-history');return;}
     try{
@@ -218,22 +270,47 @@ export class OperationsComponent implements OnInit, OnDestroy {
       const days=this.days;
       const data=await firstValueFrom(this.http.get<HistoryData>(url.origin+'/history/'+days).pipe(timeout(8000)));
       if(!Array.isArray(data.points)||!Array.isArray(data.events)||data.points.length>1000)throw Error();
+      for(const rows of [data.points,data.hours??[]]){
+        if(!Array.isArray(rows)||rows.length>1000||rows.some(r=>!Array.isArray(r)||r.length!==5||!r.every(Number.isFinite)))throw Error();
+      }
+      if(data.profiles && (!Array.isArray(data.profiles)||data.profiles.length>3 ||
+        data.profiles.some(r=>!Array.isArray(r)||r.length!==5||!r.slice(1).every(Number.isFinite))))throw Error();
       if(days===this.days){this.history=data;localStorage.setItem('axe-history',url.origin);}
     }catch{this.historyError=this.t('Check the bridge URL and permitted origin','Vérifie l’adresse du service et l’origine autorisée');}
   }
   get historyColor(){
+    if(this.metric===1)return HASHRATE_CHART_COLOR;
     return (this.metric===4 ? TEMPERATURE_CHART_COLORS.vrTemp :
       this.metric===3 ? TEMPERATURE_CHART_COLORS.asicTemp : undefined) ?? 'currentColor';
   }
+  get heatmap(){
+    const hours=this.history?.hours??[];
+    const values=hours.map(r=>r[this.metric]);
+    const lo=Math.min(...values),hi=Math.max(...values);
+    const days=new Map<number,(number|null)[]>();
+    for(const row of hours){
+      const day=Math.floor(row[0]/86400)*86400;
+      if(!days.has(day))days.set(day,Array(24).fill(null));
+      days.get(day)![Math.floor((row[0]-day)/3600)]=row[this.metric];
+    }
+    return Array.from(days,([day,cells])=>({day,cells:cells.map(value=>({
+      value,alpha:value===null?0.06:0.25+0.75*(value-lo)/(hi-lo||1)
+    }))}));
+  }
+
   get plot(){
-    const rows=this.history?.points||[];
-    const values=rows.map(r=>r[this.metric]);
+    const all=this.history?.points||[];
+    const count=Math.max(2,Math.ceil(all.length*this.zoom/100));
+    const first=Math.max(0,Math.floor((all.length-count)*this.offset/100));
+    const rows=all.slice(first,first+count);
+    const second=this.overlay && this.metric>=3 ? 7-this.metric : 0;
+    const values=rows.flatMap(r=>second?[r[this.metric],r[second]]:[r[this.metric]]);
     const low=Math.min(...values), high=Math.max(...values);
     const start=rows[0]?.[0], span=(rows[rows.length-1]?.[0]-start)||1;
-    const line=rows.map((r,i)=>{
+    const path=(metric:number)=>rows.map((r,i)=>{
       const gap=!i || (r[0]-rows[i-1][0])>({1:600,7:3600,30:14400}[this.days]||600);
-      return (gap?'M':'L')+((r[0]-start)*700/span)+','+(148-(r[this.metric]-low)*144/(high-low||1));
+      return (gap?'M':'L')+((r[0]-start)*700/span)+','+(148-(r[metric]-low)*144/(high-low||1));
     }).join(' ');
-    return {low,high,line,start,end:start+span};
+    return {low,high,line:path(this.metric),other:second?path(second):null,start,end:start+span};
   }
 }

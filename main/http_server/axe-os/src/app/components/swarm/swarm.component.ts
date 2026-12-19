@@ -770,8 +770,17 @@ return this.swarm.filter(axe =>
     );
   }
 
+  get alertCount(){
+    return this.swarm.filter(axe=>{
+      const alert=this.getDeviceNotification(axe);
+      return alert && alert.color!=='green';
+    }).length;
+  }
+
   getDeviceNotification(axe: any): { color: string; msg: string } | undefined {
     switch (true) {
+      case !!axe.hardware_fault:
+        return { color: 'red', msg: 'Hardware Fault' };
       case !!axe.miningPaused:
         return { color: 'yellow', msg: 'Paused' };
       case axe.overheat_mode === 1:

@@ -4,6 +4,16 @@
 </div>
 @if(error){<p role="alert">{{error}}</p>}
 @if(ops && info){
+  @if(ops.recovery){
+    <p class="warning" role="alert">{{t('Crash recovery. Mining is disabled until restart. Check the hardware first.','Mode de récupération. Minage suspendu jusqu’au redémarrage. Vérifie le matériel avant la reprise.')}}</p>
+  }
+  @if(ops.crashes || alerts.length){
+    <section class="card warning" role="alert">
+      <strong>{{t('Device alerts','Alertes du mineur')}}</strong>
+      @if(ops.crashes){<p>{{t('Consecutive crashes','Plantages consécutifs')}} · {{ops.crashes}}</p>}
+      @for(alert of alerts;track alert){<p>{{alert}}</p>}
+    </section>
+  }
   <section class="summary card">
     <div><small>{{t('Average · 1 h','Moyenne · 1 h')}}</small><b>{{info.hashRate_1h/1000 | number:'1.2-3'}} TH/s</b></div>
     <div><small>{{t('Estimated efficiency','Rendement estimé')}}</small><b>{{info.hashRate>0?(1000*info.power/info.hashRate | number:'1.1-2'):'—'}} J/TH</b></div>
@@ -45,6 +55,9 @@
       }
       <h3>{{t('Backup','Sauvegarde')}}</h3>
       <p>{{t('Operating preferences only. Wallet, lock, network and secrets are excluded.','Préférences de pilotage uniquement. Wallet, verrou, réseau et secrets exclus.')}}</p>
+      @if(ops.previousSettings;as previous){
+        <button class="btn" [disabled]="busy || dirty" (click)="stageBackup(previous)">{{t('Review pre-OTA settings','Revoir les réglages avant OTA')}}</button>
+      }
       <button class="btn" (click)="backup()">{{t('Export','Exporter')}}</button>
       <button class="btn" (click)="file.click()">{{t('Import','Importer')}}</button><input hidden type="file" #file accept=".json" (change)="restore(file)">
       <h3>{{t('Diagnostics','Diagnostic')}}</h3>
@@ -69,6 +82,9 @@
         <label>Power Target <input type="number" min="18" [max]="maxPerformanceWatts" step="1" [(ngModel)]="performance.target"> W</label>
         <label><input type="checkbox" [checked]="performance.adaptive===1" (change)="performance.adaptive=performance.adaptive?0:1">{{t('Adaptive thermal headroom','Adaptation thermique préventive')}}</label>
         <div class="flex flex-wrap gap-2">
+          <button class="btn" [disabled]="!validPerformance" (click)="exportPreset()">{{t('Export profile','Exporter le profil')}}</button>
+          <button class="btn" [disabled]="busy" (click)="preset.click()">{{t('Import profile','Importer un profil')}}</button>
+          <input type="file" hidden #preset accept=".json" (change)="importPreset(preset)">
           <button class="btn" [disabled]="!validPerformance || busy || !!info.autoTune?.busy || ops.storageError" (click)="performanceCommand('performanceSave')">{{t('Save profile','Enregistrer le profil')}}</button>
           <button class="btn btn-primary" [disabled]="!validPerformance || busy || !!info.autoTune?.busy || info.miningPaused" (click)="performanceCommand('performanceStart')">{{t('Start AutoTune','Lancer AutoTune')}}</button>
           <button class="btn" [disabled]="!validPerformance || busy || !!info.autoTune?.busy || info.miningPaused" (click)="performanceCommand('benchmarkStart')">{{t('Run benchmark','Lancer le benchmark')}}</button>
@@ -107,15 +123,55 @@
     @if(history;as h){
       <p>{{h.device}} · {{h.kwh | number:'1.2-3'}} kWh · {{h.kwh*price | number:'1.2-2'}} € · {{h.seconds/3600 | number:'1.1-1'}} h {{t('observed','observées')}}</p>
       @if(h.points.length>1){
+        <div class="flex flex-wrap gap-4">
+          <label>Zoom <select [(ngModel)]="zoom" (ngModelChange)="offset=100">
+            @for(n of [100,50,25,10];track n){<option [ngValue]="n">{{100/n}}×</option>}
+          </select></label>
+          @if(zoom<100){<label>{{t('Position','Position')}} <input type="range" min="0" max="100" [(ngModel)]="offset"></label>}
+          @if(metric>=3){
+            <label><input type="checkbox" [(ngModel)]="overlay">
+              <span [style.color]="colors.asicTemp">ASIC</span> + <span [style.color]="colors.vrTemp">VRM</span>
+            </label>
+          }
+        </div>
         @if(plot;as graph){
           <p>{{graph.low|number:'1.1-2'}} – {{graph.high|number:'1.1-2'}} {{units[metric]}}</p>
           <svg viewBox="0 0 700 152" role="img" [attr.aria-label]="units[metric]" preserveAspectRatio="none">
             <path d="M0 4H700M0 76H700M0 148H700" stroke="currentColor" opacity=".15"/>
             <path [attr.d]="graph.line" [attr.stroke]="historyColor" stroke-width="2" fill="none" vector-effect="non-scaling-stroke"/>
+            @if(graph.other){
+              <path [attr.d]="graph.other" [attr.stroke]="metric===3?colors.vrTemp:colors.asicTemp" stroke-width="2" fill="none" stroke-dasharray="5 3" vector-effect="non-scaling-stroke"/>
+            }
           </svg>
           <div class="flex justify-between"><small>{{graph.start*1000|date:'dd/MM HH:mm'}}</small><small>{{graph.end*1000|date:'dd/MM HH:mm'}}</small></div>
         }
       }@else{<p>{{t('Waiting for samples','En attente de mesures')}}</p>}
+      @if(h.hours?.length){
+        <details>
+          <summary>{{t('Hourly averages','Moyennes horaires')}} · UTC · {{units[metric]}}</summary>
+          <div class="records">
+            <div class="hours"><span>UTC</span>@for(hour of heatmap[0].cells;track $index){<small>{{$index}}</small>}</div>
+            @for(row of heatmap;track row.day){
+              <div class="hours">
+                <small>{{row.day*1000|date:'dd/MM':'UTC'}}</small>
+                @for(cell of row.cells;track $index){
+                  <span [style.opacity]="cell.alpha" [style.background]="historyColor"
+                        [title]="$index+' h · '+(cell.value===null?'—':(cell.value|number:'1.1-2')+' '+units[metric])"></span>
+                }
+              </div>
+            }
+          </div>
+        </details>
+      }
+      @if(h.profiles?.length){
+        <h3>{{t('Stable profiles','Profils stables')}}</h3>
+        <div class="records"><table>
+          <thead><tr><th>{{t('Profile','Profil')}}</th><th>{{t('Samples','Mesures')}}</th><th>GH/s</th><th>W</th><th>J/TH</th></tr></thead>
+          <tbody>@for(row of h.profiles;track row[0]){
+            <tr><td>{{row[0]}}</td><td>{{row[1]}}</td><td>{{row[2]|number:'1.0-1'}}</td><td>{{row[3]|number:'1.1-1'}}</td><td>{{row[4]|number:'1.2-2'}}</td></tr>
+          }</tbody>
+        </table></div>
+      }
       <div class="records">@for(e of h.events; track $index){<p>{{e.timestamp*1000|date:'dd/MM HH:mm'}} · {{e.event_type}} {{e.difficulty}}</p>}</div>
     }
   </section>

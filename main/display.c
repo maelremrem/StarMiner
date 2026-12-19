@@ -167,11 +167,11 @@ bool display_brightness_supported(void)
     return brightness_io != NULL && (active_display == SSD1306 || active_display == SSD1309 || active_display == SH1107);
 }
 
-static void display_apply_brightness(void)
+static void display_apply_brightness(bool attention, uint32_t inactive_ms)
 {
     if (!display_brightness_supported()) return;
-    uint16_t requested = ops_brightness();
-    if (ops_challenge() && requested < 50) requested = 50;
+    uint16_t requested = oled_effective_level(ops_oled_studio(), ops_brightness(), ops_oled_night(),
+        inactive_ms, attention || ops_challenge());
     int64_t now = esp_timer_get_time();
     if (requested == applied_brightness || now < brightness_retry) return;
 
@@ -194,6 +194,11 @@ static void display_apply_brightness(void)
 
 esp_err_t display_on(bool enable)
 {
+    return display_on_context(enable, false, 0);
+}
+
+esp_err_t display_on_context(bool enable, bool attention, uint32_t inactive_ms)
+{
     if (active_panel != NULL && active_driver != NULL && active_driver->set_power != NULL) {
         if (enable && !display_state_on) {
             ESP_RETURN_ON_ERROR(active_driver->set_power(true, active_panel), TAG, "Driver set power on failed");
@@ -204,7 +209,7 @@ esp_err_t display_on(bool enable)
             display_state_on = false;
         }
     }
-    if (enable && display_state_on) display_apply_brightness();
+    if (enable && display_state_on) display_apply_brightness(attention, inactive_ms);
     return ESP_OK;
 }
 

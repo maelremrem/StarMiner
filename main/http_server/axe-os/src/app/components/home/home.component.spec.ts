@@ -249,6 +249,25 @@ describe('HomeComponent', () => {
     expect(component).toBeTruthy();
   });
 
+  it('keeps all hashrate windows teal and distinguishes them by dash pattern on either axis', () => {
+    component['latestInfo'] = { ...mockSystemInfo, vrTemp: 62, temp: 54, temp2: 52 };
+    for (const [axis, control] of [['y', 'chartY1Unit'], ['y2', 'chartY2Unit']] as const) {
+      component.form.get(control)?.setValue('hashrate', { emitEvent: false });
+      const series = component['createChartDatasets'](axis);
+      expect(series.length).toBe(4);
+      expect(new Set(series.map(s => s.borderDash.join(','))).size).toBe(4);
+      for (const line of series) {
+        expect(line.borderColor).toBe('#14b8a6');
+        expect(line.pointBorderColor).toBe(line.borderColor);
+        expect(line.pointBackgroundColor).toBe(line.borderColor);
+      }
+      component.form.get(control)?.setValue('temperature', { emitEvent: false });
+      const temperatures = component['createChartDatasets'](axis);
+      expect(new Set(temperatures.map(s => s.borderColor)).size).toBe(3);
+      expect(temperatures.some(s => s.borderColor === series[0].borderColor)).toBeFalse();
+    }
+  });
+
   it('keeps VR temperature red and distinct on either chart axis', () => {
     component['latestInfo'] = { ...mockSystemInfo, vrTemp: 62, temp: 54, temp2: 52 };
     for (const [axis, control] of [['y', 'chartY1Unit'], ['y2', 'chartY2Unit']] as const) {

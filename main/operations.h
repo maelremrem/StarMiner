@@ -2,6 +2,7 @@
 #include "global_state.h"
 #include "esp_http_server.h"
 #include "cJSON.h"
+#include "oled_studio.h"
 
 typedef struct {
     uint16_t quiet, schedule, start, end, sleep, page, cap, watchdog, lock, efficient;
@@ -10,8 +11,14 @@ typedef struct { uint32_t boot, count; int height; double difficulty; } Candidat
 void ops_candidate(int height, double difficulty);
 CandidateStatus ops_candidates(void);
 void ops_init(void);
+bool ops_recovery(void);
+void ops_check_boot(GlobalState *g);
+void ops_snapshot(void);
+bool ops_boot_logo(uint8_t pixels[64]);
 OpsSettings ops_get(void);
 uint16_t ops_brightness(void);
+OledStudio ops_oled_studio(void);
+bool ops_oled_night(void);
 void ops_clock_ready(void);
 bool ops_quiet(void);
 void ops_prompt(uint32_t token);

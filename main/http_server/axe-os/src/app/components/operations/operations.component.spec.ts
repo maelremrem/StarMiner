@@ -1,3 +1,4 @@
+import { OPERATIONS_DEMO } from '../../services/system.service';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
@@ -11,7 +12,7 @@ describe('Operations', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
       imports:[OperationsComponent],
-      providers:[provideHttpClient(),provideHttpClientTesting()]
+      providers:[{provide:OPERATIONS_DEMO,useValue:null},provideHttpClient(),provideHttpClientTesting()]
     });
     page = TestBed.createComponent(OperationsComponent).componentInstance;
     http = TestBed.inject(HttpTestingController);
@@ -53,6 +54,8 @@ describe('Operations', () => {
     expect(report).not.toContain('private');
     expect(report).not.toContain('confirmation');
     expect(report).not.toContain('bootId');
+    page.metric=1;
+    expect(page.historyColor).toBe('#14b8a6');
     page.metric=4;
     expect(page.historyColor).toBe('#ef4444');
     page.metric=3;
@@ -82,6 +85,30 @@ describe('Operations', () => {
     await start;
     await page.performanceCommand('performanceStart');
     http.expectNone('/api/system/controls');
+  });
+
+  it('stages bounded profiles without sending requests', async () => {
+    const load=async (target:number)=>{
+      const data={format:'starminer-profile-v1',profile:1,maxMHz:500,minMv:1060,target,adaptive:1};
+      const file=new File([JSON.stringify(data)],'preset.json');
+      await page.importPreset({files:[file],value:'preset.json'} as unknown as HTMLInputElement);
+    };
+    await load(21);
+    await load(27);
+    expect(page.performance.target).toBe(21);
+    http.expectNone('/api/system/controls');
+  });
+
+  it('preserves gaps and a shared temperature scale while zooming', () => {
+    const points=[[0,1,1,54,76],[300,2,2,55,77],[1500,3,3,56,78],[1800,4,4,57,79]];
+    page.history={device:'test',events:[],kwh:0,seconds:0,points,hours:[points[0]]};
+    page.metric=3;
+    expect(page.plot.high).toBe(79);
+    expect(page.plot.other?.match(/M/g)?.length).toBe(2);
+    expect(page.heatmap[0].cells[1].value).toBeNull();
+    page.zoom=50;
+    page.offset=100;
+    expect(page.plot.start).toBe(1500);
   });
 
   it('preserves edits while polling a device', async () => {

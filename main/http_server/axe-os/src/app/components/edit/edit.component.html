@@ -150,6 +150,9 @@
           <app-checkbox name="invertscreen" formControlName="invertscreen" inputId="invertscreen" [binary]="true"></app-checkbox>
         </div>
       </div>
+      @if (!uri) {
+        <app-oled-brightness></app-oled-brightness>
+      }
     </div>
     <h3 class="mt-5">{{ tr('Statistics') }}</h3>
     <div class="card">

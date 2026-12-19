@@ -1,4 +1,5 @@
 #include "ota_trust.h"
+#include "operations.h"
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
@@ -169,6 +170,7 @@ static const char *install(SystemModule *module)
     if (firmware_checksum_partition(partition, sha, &image_size) != ESP_OK ||
         image_size != size || strcmp(sha, requested.digest + 7)) return discard(partition, "Firmware size or SHA-256 mismatch.");
     if (!ota_trust_check(partition,size)) return discard(partition,"Image signature rejected.");
+    ops_snapshot();
     if (esp_ota_set_boot_partition(partition) != ESP_OK) return "Cannot activate the verified firmware.";
     return NULL;
 }

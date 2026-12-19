@@ -1,6 +1,8 @@
 #include <assert.h>
 #include <stdio.h>
 #include "autotune.h"
+#include "../main/miner_health.h"
+#include "../main/oled_studio.h"
 
 static AtSample good(AtPoint p) {
     return (AtSample){.chip=58,.vr=72,.vin=12000,.core=p.mv,.current=15000,
@@ -11,6 +13,23 @@ static void window(AtState *s) {
     for (int i=0;i<AT_WINDOW;i++) at_sample(s, good(p));
 }
 int main(void) {
+    assert(crash_count(2,true)==3 && crash_count(3,true)==3 && crash_count(3,false)==0);
+    int previous=-1;
+    assert(!primary_confirmed(&previous,0,true));
+    assert(!primary_confirmed(&previous,0,false));
+    assert(!primary_confirmed(&previous,0,true));
+    assert(!primary_confirmed(&previous,1,true));
+    assert(primary_confirmed(&previous,1,true));
+    assert(previous==-1);
+    MinerHealth h={0};
+    for(int i=1;i<=60;i++){
+        unsigned faults=health_sample(&h,true,100,10500,55,60,700,1100);
+        assert(faults==((i>=5?1U:0U)|(i>=3?2U:0U)|(i>=60?4U:0U)));
+    }
+    assert(!health_sample(&h,false,0,0,0,0,0,0));
+    assert(!health_sample(&h,true,300,12000,60,80,900,1100));
+    assert(health_sample(&h,true,300,12000,65,80,900,1100)==8);
+    assert(health_sample(&h,true,300,12000,NAN,80,900,1100)==16);
     for (AtProfile p=AT_ECO;p<=AT_PERFORMANCE;p++) {
         AtState s;
         at_begin(&s,p);
@@ -140,5 +159,30 @@ int main(void) {
         assert(s.point.mhz<=450);
     }
     assert(s.phase==AT_STABLE);
-    puts("AutoTune tests passed");
+    OledStudio studio={.pages=15,.interval=10,.night=1,.start=1320,.end=420,
+        .night_level=15,.idle_seconds=60,.idle_level=10};
+    assert(oled_studio_valid(studio));
+    assert(!oled_night_active(studio,false,1380));
+    assert(oled_night_active(studio,true,1380));
+    assert(oled_night_active(studio,true,0));
+    assert(!oled_night_active(studio,true,420));
+    assert(oled_effective_level(studio,80,true,0,false)==15);
+    assert(oled_effective_level(studio,80,true,60000,false)==10);
+    assert(oled_effective_level(studio,10,false,60000,true)==50);
+    assert(oled_effective_level(studio,80,true,60000,true)==80);
+    assert(oled_effective_level(studio,10,true,0,false)==10);
+    studio.pages=0;
+    assert(!oled_studio_valid(studio));
+    studio.pages=256;
+    assert(!oled_studio_valid(studio));
+    studio.pages=255;
+    assert(oled_studio_valid(studio));
+    studio.start=studio.end;
+    assert(!oled_studio_valid(studio));
+    studio.night=0;
+    studio.idle_seconds=14;
+    assert(!oled_studio_valid(studio));
+    studio.idle_seconds=0;
+    assert(oled_studio_valid(studio));
+    puts("AutoTune, OLED, failback and health policy tests passed");
 }

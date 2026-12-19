@@ -963,6 +963,44 @@ components:
           type: integer
         bestMv:
           type: integer
+    OledStudio:
+      type: object
+      additionalProperties: false
+      required: [pages, interval, night, start, end, night_level, idle_seconds, idle_level]
+      properties:
+        pages:
+          type: integer
+          minimum: 1
+          maximum: 255
+          description: Bitmask for URLs, statistics, mining, Wi-Fi, hashrate, ASIC and VR graphs, AxeOS QR
+        interval:
+          type: integer
+          minimum: 5
+          maximum: 60
+        night:
+          type: integer
+          enum: [0, 1]
+        start:
+          type: integer
+          minimum: 0
+          maximum: 1439
+        end:
+          type: integer
+          minimum: 0
+          maximum: 1439
+        night_level:
+          type: integer
+          minimum: 10
+          maximum: 100
+        idle_seconds:
+          type: integer
+          minimum: 0
+          maximum: 600
+          description: Zero disables dimming; nonzero must be at least 15 seconds
+        idle_level:
+          type: integer
+          minimum: 10
+          maximum: 100
     PerformanceOptions:
       type: object
       additionalProperties: false
@@ -1335,6 +1373,21 @@ paths:
                     description: Saved OLED contrast percentage
                   oledBrightnessSupported:
                     type: boolean
+                  customLogo:
+                    type: boolean
+                  healthFlags:
+                    type: integer
+                    description: Bitmask for fan (1), supply (2), hashrate (4), thermal (8), sensors (16)
+                  crashes:
+                    type: integer
+                  recovery:
+                    type: boolean
+                  previousSettings:
+                    $ref: '#/components/schemas/OperationsConfig'
+                  oledStudio:
+                    $ref: '#/components/schemas/OledStudio'
+                  oledNightActive:
+                    type: boolean
                   performance:
                     $ref: '#/components/schemas/PerformanceStatus'
     post:
@@ -1364,6 +1417,20 @@ paths:
                       type: integer
                       minimum: 10
                       maximum: 100
+                - type: object
+                  additionalProperties: false
+                  required: [bootLogo]
+                  properties:
+                    bootLogo:
+                      type: string
+                      pattern: '^([0-9a-fA-F]{128})?$'
+                      description: 32x16 monochrome row-major MSB first, empty to reset
+                - type: object
+                  additionalProperties: false
+                  required: [oledStudio]
+                  properties:
+                    oledStudio:
+                      $ref: '#/components/schemas/OledStudio'
                 - type: object
                   additionalProperties: false
                   required: [performanceStart]

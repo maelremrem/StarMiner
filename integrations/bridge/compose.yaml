@@ -1,4 +1,13 @@
 services:
+  docs:
+    profiles: [docs]
+    image: swaggerapi/swagger-ui:v5.18.2
+    ports: ["127.0.0.1:9081:8080"]
+    volumes: ["../../main/http_server/openapi.yaml:/spec/openapi.yaml:ro"]
+    environment:
+      SWAGGER_JSON: /spec/openapi.yaml
+      SUPPORTED_SUBMIT_METHODS: "[]"
+      VALIDATOR_URL: "none"
   bridge:
     build: .
     restart: unless-stopped

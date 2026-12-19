@@ -1,5 +1,5 @@
 import { HttpClient, HttpEvent } from '@angular/common/http';
-import { Injectable, Optional } from '@angular/core';
+import { inject, Injectable, InjectionToken, Optional } from '@angular/core';
 import { delay, Observable, of, timeout, from } from 'rxjs';
 import {
   SystemInfo as ISystemInfo,
@@ -30,6 +30,16 @@ export class SystemApiService {
     private httpClient: HttpClient,
     @Optional() private api: Api
   ) { }
+
+  public mockOperations() {
+    return of({
+      settings:{quiet:0,schedule:0,start:1320,end:420,sleep:0,page:0,cap:27,watchdog:0,lock:0,efficient:1},
+      signedUpdates:false,clockReady:true,storageError:false,quietActive:false,confirmation:0,
+      saved:[],journal:[],oledBrightness:50,oledBrightnessSupported:true,customLogo:false,
+      oledStudio:{pages:15,interval:10,start:1320,end:420,night:0,night_level:15,idle_seconds:0,idle_level:10},
+      healthFlags:0,crashes:0,recovery:false
+    });
+  }
 
   public downloadLogs(uri: string = ''): Observable<Blob> {
     if (!environment.mock && this.api && !uri) {
@@ -530,3 +540,8 @@ export class SystemApiService {
 
 
 }
+
+export const OPERATIONS_DEMO = new InjectionToken<SystemApiService | null>('Operations demo', {
+  providedIn: 'root',
+  factory: () => environment.mock ? inject(SystemApiService) : null
+});

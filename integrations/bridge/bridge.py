@@ -1,5 +1,6 @@
 """Optional LAN service. No personal identifiers or printer clients in the miner."""
 import hashlib
+import hmac
 import json
 import math
 import os
@@ -22,6 +23,8 @@ ORIGIN = env("AXEOS_ORIGIN", BASE)
 if not re.fullmatch(r"[a-zA-Z0-9_-]{1,48}", DEVICE) or urlsplit(BASE).scheme not in ("https", "http"):
     raise ValueError("Invalid device or URL")
 FIELDS = {
+    "voltage": "mV", "current": "mA", "expectedHashrate": "GH/s", "wifiRSSI": "dBm",
+    "freeHeap": "B", "healthFlags": "", "recovery": "", "cap": "W",
     "hashRate": "GH/s", "hashRate_1m": "GH/s", "hashRate_10m": "GH/s", "hashRate_1h": "GH/s",
     "temp": "°C", "vrTemp": "°C", "power": "W", "efficiency": "J/TH", "fanrpm": "rpm",
     "fanspeed": "%", "sharesAccepted": "", "sharesRejected": "", "bestDiff": "",
@@ -30,7 +33,9 @@ FIELDS = {
     "quiet": "", "poolsUnavailable": "", "update": "", "blockHeight": "", "isUsingFallbackStratum": ""
 }
 COMMANDS = ("pause", "resume", "restart", "eco", "balanced", "performance", "off", "quiet_on", "quiet_off", "check")
-EVENTS = ["block_found", "new_record", "pool_changed", "fault", "recovered", "offline", "online", "update",
+if CONTROL and env("ALLOW_ENERGY_CONTROL") == "1":
+    COMMANDS += tuple(f"cap_{watts}" for watts in range(18,28))
+EVENTS = ["health_changed", "block_found", "new_record", "pool_changed", "fault", "recovered", "offline", "online", "update",
           "paused", "pool_unavailable", "thermal_warning", "low_hashrate", "running"]
 commands = queue.Queue(16)
 latest = {}
@@ -51,7 +56,11 @@ def command(name):
     if name == "check":
         r = send("https://api.github.com/repos/maelremrem/StarMiner/releases/latest")
         return r["tag_name"] if re.fullmatch(r"v\d+\.\d+\.\d+", r["tag_name"]) else "unknown"
-    if name.startswith("quiet_"):
+    if name.startswith("cap_"):
+        cap = int(name[4:])
+        if latest.get("cap") != cap:
+            send(BASE + "/api/system/controls", {"cap": cap})
+    elif name.startswith("quiet_"):
         send(BASE + "/api/system/controls", {"quiet": int(name == "quiet_on")})
     elif name in ("pause", "resume", "restart"):
         send(BASE + "/api/system/" + name, {})
@@ -123,6 +132,7 @@ def db_open(path):
     db.executescript("""
         PRAGMA journal_mode=WAL;
         CREATE TABLE IF NOT EXISTS samples(t INTEGER PRIMARY KEY,hash REAL,power REAL,temp REAL,vr REAL);
+        CREATE TABLE IF NOT EXISTS modes(t INTEGER PRIMARY KEY,profile TEXT);
         CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY,t INTEGER,payload TEXT,sent INTEGER);
         CREATE TABLE IF NOT EXISTS last(k TEXT PRIMARY KEY,v TEXT);
     """)
@@ -157,6 +167,9 @@ def ingest(db, info, now):
     count = int(info["candidateCount"])
     prev = int(old["count"]) if old.get("boot") == str(boot) else 0
     events = []
+    flags = int(state["healthFlags"])
+    if str(flags) != old.get("health", "0"):
+        events.append(("health_changed", str(now), {"flags":flags}))
     if count > prev and old:
         for i in range(max(prev+1, count-31), count+1):
             detail = {"count": i, "boot": boot}
@@ -178,15 +191,42 @@ def ingest(db, info, now):
             db.execute("INSERT OR IGNORE INTO events VALUES(?,?,?,0)", (eid, now, json.dumps(payload)))
         db.executemany("INSERT OR REPLACE INTO last VALUES(?,?)",
                        {"count": str(count), "boot": str(boot), "best": str(state["bestDiff"]),
-                        "pool": fingerprint, "status": status}.items())
+                        "pool": fingerprint, "status": status, "health": str(flags)}.items())
         db.execute("INSERT OR REPLACE INTO samples VALUES(?,?,?,?,?)",
                    (now, state["hashRate"], state["power"], state["temp"], state["vrTemp"]))
+        db.execute("DELETE FROM modes WHERE t=? OR t<?", (now, now-31*86400))
+        if (status == "running" and state["phase"] == "stable" and not flags and
+                state["profile"] in ("eco","balanced","performance") and state["hashRate"]>0 and state["power"]>0):
+            db.execute("INSERT INTO modes VALUES(?,?)", (now,state["profile"]))
         db.execute("DELETE FROM samples WHERE t < ?", (now-31*86400,))
         db.execute("DELETE FROM events WHERE t < ?", (now-31*86400,))
     return state
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+
+def webhook(event, url, key):
+    dest = urlsplit(url)
+    if dest.scheme != "https" or not dest.hostname or dest.username or dest.password or len(key)<32:
+        raise ValueError("Invalid webhook configuration")
+    body = json.dumps({"device":DEVICE,"event":event}, separators=(",",":")).encode()
+    timestamp = str(int(time.time()))
+    signature = hmac.new(key.encode(),timestamp.encode()+b"."+body,hashlib.sha256).hexdigest()
+    request = urllib.request.Request(url, body, {"Content-Type":"application/json",
+        "X-StarMiner-Time":timestamp, "X-StarMiner-Signature":signature})
+    with urllib.request.build_opener(NoRedirect()).open(request, timeout=4) as response:
+        response.read(1024)
+
+
 def notify(event):
+    if env("WEBHOOK_URL"):
+        try:
+            webhook(event,env("WEBHOOK_URL"),env("WEBHOOK_SECRET",""))
+        except Exception:
+            print("Webhook failed", flush=True)
     token, chat = env("TELEGRAM_TOKEN"), env("TELEGRAM_CHAT")
     if token and chat:
         try:
@@ -219,7 +259,11 @@ def history(db, days, now):
         FROM (SELECT power,lead(t) OVER (ORDER BY t)-t dt FROM samples WHERE t>=?) WHERE dt <= 30""",
                         (start,)).fetchone()
     records = [json.loads(row[0]) for row in db.execute("SELECT payload FROM events WHERE t>=? ORDER BY t DESC LIMIT 100",(start,))]
-    return dict(points=points,kwh=energy[0],seconds=energy[1],events=records,device=DEVICE)
+    hours = db.execute("""SELECT (t/3600)*3600 AS hour,avg(hash),avg(power),avg(temp),avg(vr)
+        FROM samples WHERE t BETWEEN ? AND ? GROUP BY hour ORDER BY hour""",(start,now)).fetchall()
+    profiles = db.execute("""SELECT profile,count(*),avg(hash),avg(power),1000*sum(power)/sum(hash)
+        FROM modes JOIN samples USING(t) WHERE t BETWEEN ? AND ? GROUP BY profile ORDER BY 5""",(start,now)).fetchall()
+    return dict(hours=hours,profiles=profiles,points=points,kwh=energy[0],seconds=energy[1],events=records,device=DEVICE)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -262,11 +306,18 @@ def main():
                 if result:
                     latest["update"] = result
                     publish("event", {"event_type":"update","tag":result})
+                    notify({"event_type":"update","tag":result})
                 publish("ack", {"command": name, "accepted": True})
             except Exception:
                 publish("ack", {"command":name,"accepted":False})
         try:
             info = send(BASE+"/api/system/info")
+            try:
+                ops = send(BASE+"/api/system/controls")
+                info.update(healthFlags=int(ops.get("healthFlags",0)), recovery=bool(ops.get("recovery")),
+                            cap=int(ops.get("settings",{}).get("cap",0)))
+            except Exception:
+                info["healthFlags"] = latest.get("healthFlags",0)
             latest = ingest(db,info,int(time.time())) | {"up":1}
             publish("state",latest)
             publish("availability","online",True)

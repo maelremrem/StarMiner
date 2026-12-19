@@ -153,6 +153,7 @@ void app_main(void)
     }
 
     SYSTEM_init_system(&GLOBAL_STATE);
+    ops_check_boot(&GLOBAL_STATE);
     if (scoreboard_init(&GLOBAL_STATE.SYSTEM_MODULE.scoreboard) != ESP_OK) {
         ESP_LOGE(TAG, "Failed to init scoreboard");
     }
@@ -195,6 +196,7 @@ void app_main(void)
 
     // Pre-cache partition descriptions and space usage percentage
     SYSTEM_init_partitions(&GLOBAL_STATE);
+    if (ops_recovery()) return;
 
     // Initialize BAP interface
     esp_err_t bap_ret = BAP_init(&GLOBAL_STATE);

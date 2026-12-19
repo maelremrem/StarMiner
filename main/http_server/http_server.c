@@ -1093,6 +1093,7 @@ static esp_err_t PATCH_update_settings(httpd_req_t * req)
         if (profile != AT_OFF && !POWER_AUTOTUNE_supported(GLOBAL_STATE)) {
             return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "AutoTune requires a 601a");
         }
+        if (ops_recovery()) return HTTP_send_json_error(req,"409 Conflict","Recovery requires a restart");
         if (!POWER_AUTOTUNE_request(profile)) {
             return httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "AutoTune busy; stop first");
         }
@@ -1357,6 +1358,7 @@ static esp_err_t POST_mining_pause(httpd_req_t * req)
 
 static esp_err_t POST_mining_resume(httpd_req_t * req)
 {
+    if (ops_recovery()) return HTTP_send_json_error(req,"409 Conflict","Recovery requires a restart");
     GlobalState *GLOBAL_STATE = (GlobalState *)httpd_get_global_user_ctx(req->handle);
 
     if (POWER_AUTOTUNE_status().phase==AT_HALTED)
@@ -1471,6 +1473,7 @@ static esp_err_t POST_system_boot(httpd_req_t *req)
     }
 
     if (!ota_trust_check(p,0)) { cJSON_Delete(root); return HTTP_send_json_error(req,"403 Forbidden","Image signature rejected."); }
+    ops_snapshot();
     esp_err_t err = esp_ota_set_boot_partition(p);
     cJSON_Delete(root);
 
@@ -1834,8 +1837,9 @@ esp_err_t POST_OTA_update(httpd_req_t * req)
     }
 
     // Validate and switch to new OTA image and reboot
-    if (esp_ota_end(ota_handle) != ESP_OK ||
-        !ota_trust_check(ota_partition,req->content_len) || esp_ota_set_boot_partition(ota_partition) != ESP_OK) {
+    bool verified = esp_ota_end(ota_handle) == ESP_OK && ota_trust_check(ota_partition,req->content_len);
+    if (verified) ops_snapshot();
+    if (!verified || esp_ota_set_boot_partition(ota_partition) != ESP_OK) {
         GLOBAL_STATE->SYSTEM_MODULE.is_firmware_update=false;
         snprintf(GLOBAL_STATE->SYSTEM_MODULE.firmware_update_status, 20, "Validation Error");
         HTTP_send_json_error(req, "500 Internal Server Error", "Validation / Activation Error");

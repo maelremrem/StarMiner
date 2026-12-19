@@ -18,6 +18,10 @@
         </div>
       }
     </div>
+    <div class="flex flex-wrap gap-4 mb-3">
+      <span>{{tr('Fleet efficiency')}} · {{totals.hashRate>0 ? (1000*totals.power/totals.hashRate | number:'1.1-2') : '—'}} J/TH</span>
+      <span>{{tr('Devices with alerts')}} · {{alertCount}} / {{swarm.length}}</span>
+    </div>
     <div class="mt-2 mb-3 gap-2 sm:gap-3 flex justify-end">
       <div class="flex gap-2 sm:gap-3 items-center">
         @if (gridView && filteredSwarm.length) {

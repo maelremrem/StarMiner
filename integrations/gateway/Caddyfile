@@ -1,0 +1,15 @@
+{$MINER_SITE:miner.home.arpa} {
+    tls internal
+    @foreign {
+        header Origin *
+        not header Origin https://{$MINER_SITE:miner.home.arpa}
+    }
+    respond @foreign 403
+    basic_auth {
+        operator {$MINER_PASSWORD_HASH}
+    }
+    reverse_proxy {$MINER_UPSTREAM} {
+        header_up -Authorization
+        header_up -Cookie
+    }
+}
