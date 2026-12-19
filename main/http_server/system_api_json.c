@@ -119,16 +119,19 @@ static void system_api_add_telemetry(yyjson_mut_doc *doc, yyjson_mut_val *root, 
     get_wifi_current_rssi(&rssi);
     yyjson_mut_obj_add_int(doc, root, "wifiRSSI", rssi);
 
-    // Faults
+    // WebSocket deltas must explicitly clear faults retained by live clients.
+    const char *power_fault = "";
     if (g->SYSTEM_MODULE.power_fault > 0) {
-        const char *fault = VCORE_get_fault_string(g);
-        if (fault) {
-            yyjson_mut_obj_add_strcpy(doc, root, "power_fault", fault);
-        }
+        const char *reason = VCORE_get_fault_string(g);
+        power_fault = reason && *reason ? reason : "Power fault";
     }
+    const char *hardware_fault = "";
     if (g->SYSTEM_MODULE.hardware_fault) {
-        yyjson_mut_obj_add_strcpy(doc, root, "hardware_fault", g->SYSTEM_MODULE.hardware_fault_msg);
+        const char *reason = g->SYSTEM_MODULE.hardware_fault_msg;
+        hardware_fault = *reason ? reason : "Hardware fault";
     }
+    yyjson_mut_obj_add_strcpy(doc, root, "power_fault", power_fault);
+    yyjson_mut_obj_add_strcpy(doc, root, "hardware_fault", hardware_fault);
 }
 
 static void system_api_add_config(yyjson_mut_doc *doc, yyjson_mut_val *root, GlobalState *g) {
