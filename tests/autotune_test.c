@@ -159,6 +159,23 @@ int main(void) {
         assert(s.point.mhz<=450);
     }
     assert(s.phase==AT_STABLE);
+    OledBar bar;
+    assert(oled_graph_bar(128,32,15,1200,1200,&bar));
+    assert(bar.x==120 && bar.y==10 && bar.w==7 && bar.h==22);
+    assert(oled_graph_bar(128,32,0,50,100,&bar) && bar.h==11 && bar.y==21);
+    assert(oled_graph_bar(128,32,1,80,100,&bar) && bar.h==17 && bar.y==15);
+    assert(oled_graph_bar(128,32,2,0,100,&bar) && bar.h==1 && bar.y==31);
+    assert(!oled_graph_bar(128,32,3,NAN,100,&bar));
+    assert(!oled_graph_bar(128,32,16,75,100,&bar));
+    for(int width=64;width<=128;width+=64){
+        for(int height=32;height<=64;height+=32){
+            for(unsigned slot=0;slot<OLED_GRAPH_POINTS;slot++){
+                assert(oled_graph_bar(width,height,slot,110,100,&bar));
+                assert(bar.x>=0 && bar.w>0 && bar.x+bar.w<=width);
+                assert(bar.y>=10 && bar.h>0 && bar.y+bar.h==height);
+            }
+        }
+    }
     OledStudio studio={.pages=15,.interval=10,.night=1,.start=1320,.end=420,
         .night_level=15,.idle_seconds=60,.idle_level=10};
     assert(oled_studio_valid(studio));

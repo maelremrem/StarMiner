@@ -1,9 +1,24 @@
 #pragma once
 #include <stdint.h>
 #include <stdbool.h>
+#include <math.h>
 
 #define OLED_PAGE_MASK 255U
 #define OLED_GRAPH_POINTS 16
+#define OLED_GRAPH_HEADER 10
+
+typedef struct { int x,y,w,h; } OledBar;
+
+static inline bool oled_graph_bar(int width, int height, unsigned slot, float value, float peak, OledBar *bar)
+{
+    if(slot>=OLED_GRAPH_POINTS || width<64 || height<32 || !isfinite(value) ||
+       value<0 || !isfinite(peak) || peak<=0) return false;
+    int step=width/OLED_GRAPH_POINTS;
+    int h=(int)((height-OLED_GRAPH_HEADER)*fminf(1.0f,value/peak));
+    if(h<1) h=1;
+    *bar=(OledBar){.x=(int)slot*step,.y=height-h,.w=step-1,.h=h};
+    return true;
+}
 
 typedef struct {
     uint16_t pages, interval, night, start, end, night_level, idle_seconds, idle_level;
