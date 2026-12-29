@@ -12,6 +12,7 @@ import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
+from ntfy_alerts import Ntfy
 
 env = os.environ.get
 BASE = env("MINER_URL", "http://starminer.local").rstrip("/")
@@ -139,7 +140,7 @@ def db_open(path):
     return db
 
 
-def ingest(db, info, now):
+def ingest(db, info, now, ntfy=None):
     state = {k: info.get(k, 0) for k in FIELDS}
     at = info.get("autoTune", {})
     boot = int(info["bootId"])
@@ -188,7 +189,11 @@ def ingest(db, info, now):
         for kind, ident, detail in events:
             eid = f"{DEVICE}-{kind}-{ident}"
             payload = dict(event_type=kind, id=eid, timestamp=now, **detail)
-            db.execute("INSERT OR IGNORE INTO events VALUES(?,?,?,0)", (eid, now, json.dumps(payload)))
+            inserted = db.execute("INSERT OR IGNORE INTO events VALUES(?,?,?,0)", (eid, now, json.dumps(payload)))
+            if ntfy and inserted.rowcount:
+                ntfy.event(db, payload, now)
+        if ntfy:
+            ntfy.sample(db, info, now)
         db.executemany("INSERT OR REPLACE INTO last VALUES(?,?)",
                        {"count": str(count), "boot": str(boot), "best": str(state["bestDiff"]),
                         "pool": fingerprint, "status": status, "health": str(flags)}.items())
@@ -307,6 +312,12 @@ def poll_info():
 def main():
     global latest
     db = db_open(DB)
+    try:
+        ntfy = Ntfy(env, DEVICE)
+    except ValueError:
+        print("Invalid ntfy configuration; notifications disabled", flush=True)
+        ntfy = Ntfy(lambda key, default="": default, DEVICE)
+    ntfy.init(db)
     if env("MQTT_HOST"):
         connect()
     server = ThreadingHTTPServer((env("BIND","127.0.0.1"), 9080), Handler)
@@ -321,12 +332,16 @@ def main():
                     latest["update"] = result
                     publish("event", {"event_type":"update","tag":result})
                     notify({"event_type":"update","tag":result})
+                    with db:
+                        ntfy.event(db, {"event_type":"update","tag":result}, int(time.time()))
                 publish("ack", {"command": name, "accepted": True})
             except Exception:
                 publish("ack", {"command":name,"accepted":False})
         try:
             info = poll_info()
-            latest = ingest(db,info,int(time.time())) | {"up":1}
+            now = int(time.time())
+            latest = ingest(db,info,now,ntfy) | {"up":1}
+            ntfy.availability(db,now,False)
             publish("state",latest)
             publish("availability","online",True)
             if failures>=3:
@@ -338,10 +353,15 @@ def main():
             failures+=1
             if failures>=3:
                 latest={"up":0}
+                ntfy.availability(db,int(time.time()),True)
                 if failures==3:
                     notify({"event_type":"offline"})
                     publish("event",{"event_type":"offline"})
                 publish("availability","offline",True)
+        try:
+            ntfy.drain(db,int(time.time()))
+        except Exception:
+            print("ntfy queue unavailable",flush=True)
         try:
             drain(db)
         except Exception:
