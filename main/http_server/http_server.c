@@ -31,6 +31,7 @@
 #include "yyjson_utils.h"
 #include "global_state.h"
 #include "operations.h"
+#include "ntfy.h"
 #include "nvs_config.h"
 #include "system.h"
 #include "firmware_checksum.h"
@@ -1882,6 +1883,8 @@ esp_err_t start_rest_server(GlobalState * GLOBAL_STATE)
 
         { .uri = "/api/system/controls", .method = HTTP_GET, .handler = ops_http },
         { .uri = "/api/system/controls", .method = HTTP_POST, .handler = ops_http },
+        { .uri = "/api/system/notifications", .method = HTTP_GET, .handler = ntfy_http },
+        { .uri = "/api/system/notifications", .method = HTTP_PATCH, .handler = ntfy_http },
         // System queries & telemetry
         { .uri = "/api/system/asic",               .method = HTTP_GET,     .handler = GET_system_asic },
         { .uri = "/api/system/firmware/checksum",  .method = HTTP_GET,     .handler = GET_system_firmware_checksum },

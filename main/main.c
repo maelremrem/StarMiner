@@ -13,6 +13,7 @@
 #include "statistics_task.h"
 #include "global_state.h"
 #include "operations.h"
+#include "ntfy.h"
 #include "system.h"
 #include "http_server.h"
 #include "ota_pull.h"
@@ -47,6 +48,7 @@ static void on_ntp_sync(struct timeval * tv)
     sv2_noise_set_clock_trusted(true);
     ota_clock_synced();
     ops_clock_ready();
+    ntfy_clock_synced();
 }
 
 #define DEFAULT_GPIO_I2C_SDA CONFIG_GPIO_I2C_SDA
@@ -184,6 +186,7 @@ void app_main(void)
     SYSTEM_init_versions(&GLOBAL_STATE);
 
     if (!GLOBAL_STATE.SELF_TEST_MODULE.is_active) {
+        ntfy_init(&GLOBAL_STATE);
         // start the API for AxeOS
         esp_err_t web = start_rest_server(&GLOBAL_STATE);
         if (web != ESP_OK || system_init_ret != ESP_OK ||
