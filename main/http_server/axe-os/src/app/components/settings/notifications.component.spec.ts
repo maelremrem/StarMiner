@@ -45,7 +45,7 @@ describe('NotificationsComponent', () => {
     fixture.destroy();
   }));
 
-  it('requires a new topic after a server change and rejects HTTP tokens', async () => {
+  it('requires a new topic after a server change and rejects HTTP tokens', fakeAsync(() => {
     const fixture=TestBed.createComponent(NotificationsComponent);
     fixture.detectChanges();
     tick(0);
