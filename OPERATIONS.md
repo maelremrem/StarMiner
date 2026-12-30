@@ -94,3 +94,39 @@ Set WEBHOOK_URL to an HTTPS endpoint and WEBHOOK_SECRET to a random secret of at
 Run docker compose --profile docs up -d docs from integrations/bridge for a searchable read-only Swagger UI at http://127.0.0.1:9081. The repository checkout supplies the OpenAPI definition.
 
 For optional password protection, run Caddy 2.8+ with integrations/gateway/Caddyfile on a trusted LAN host. Set MINER_SITE to a local DNS name such as miner.home.arpa, MINER_UPSTREAM to the miner LAN IP and port, and MINER_PASSWORD_HASH to the output of caddy hash-password. Validate the file with caddy validate --config integrations/gateway/Caddyfile, trust the local CA on clients, and use HTTPS as operator. Restrict direct miner access by firewall to the gateway and any trusted bridge. This authenticates proxy traffic only. Direct HTTP, mDNS and other device protocols remain outside the gateway. Do not expose the miner to the Internet. HTTPS dashboards also need HTTPS for external history. Test rejected anonymous requests, authenticated WebSockets and firmware uploads on the isolated network.
+
+## ntfy notifications (optional external bridge)
+
+Edit `integrations/bridge/.env` and recreate the bridge with `docker compose up -d --build bridge`. MQTT is optional. No firmware changes or miner-side credentials are needed. Topic and token remain on the bridge host. Subscribe with the ntfy mobile app, preferably on an authenticated private topic. A topic alone on a public server is not access control. Use an HTTPS server URL (root or deployment base path), a topic and an optional access token with publish rights. Local unauthenticated HTTP is available only with `NTFY_ALLOW_HTTP=1`; never send a token over HTTP. Set `NTFY_LANGUAGE=fr` for French notifications. The bridge validates configuration at startup; incorrect configuration disables ntfy while mining and the rest of the bridge continue.
+
+Example:
+
+```dotenv
+NTFY_URL=https://ntfy.sh
+NTFY_TOPIC=your-private-topic
+NTFY_TOKEN=
+NTFY_LANGUAGE=fr
+NTFY_EVENTS=asic_temp,vr_temp,errors,low_hashrate,fan,supply,sensor,fault,recovery,pool_unavailable,offline,block_found,resolved
+NTFY_DURATION_SECONDS=60
+NTFY_ASIC_TEMP=65
+NTFY_VR_TEMP=85
+NTFY_ERROR_PERCENT=2
+NTFY_HASHRATE_PERCENT=75
+NTFY_POWER_W=27
+```
+
+All event names can be enabled or disabled independently in the comma-separated list. Optional events include `power` (above configured watts), `new_record`, `pool_changed` and `update` (when the existing update-check command returns a tag). Thresholds affect notifications only, never fan control, mining or safety limits. ASIC/VRM/consumption trigger at or above the configured limit, errors at or above the percentage, and hashrate when its one-minute average is below the selected percentage of expected throughput. Error/hashrate warnings wait at least five minutes of miner uptime and are suspended during tuning or when mining is paused or pools are unavailable. Thresholds must persist for the configured duration; the return-to-normal threshold includes a margin (3 °C, 0.5 percentage points for errors, 5 percentage points for hashrate, 1 W). The miner's fan, supply and sensor flags already incorporate its own validation. Report hardware faults and recovery immediately on observation, and offline after three failed polls. Enable `resolved` for clearing messages. The bridge polls approximately every 10 seconds, so timing is approximate. No repeat while a warning remains active; warning state and outgoing queue are stored in the existing SQLite volume. Alerts use the observed transition and polling can miss brief events or candidates between reboots. Block messages describe local candidates; they do not prove network acceptance or payout.
+
+Example notification messages (illustrative values):
+
+| Priority | Title | Message |
+|---|---|---|
+| 4 | StarMiner · Température ASIC élevée | 68.2 °C (seuil 65 °C) |
+| 4 | StarMiner · Température VRM élevée | 89.0 °C (seuil 85 °C) |
+| 4 | StarMiner · Taux d’erreurs ASIC élevé | 3.4 % (seuil 2 %) |
+| 4 | StarMiner · Hashrate faible | 62.0 % (seuil 75 %) |
+| 4 | StarMiner · Mineur hors ligne | Trois lectures consécutives ont échoué. |
+| 5 | StarMiner · Bloc candidat trouvé ! | Candidat local, confirmation réseau à vérifier. Hauteur 950000. |
+| 3 | StarMiner · Retour à la normale | Température ASIC élevée |
+
+For a real test, after configuration run `docker compose exec bridge python ntfy_alerts.py --test`. This intentionally sends one notification to your configured topic. No test is sent automatically. The outbox retries failed sends independently of MQTT with bounded backoff; it retains up to 512 pending messages, expires routine alerts after one day and block candidates after 31 days, prioritizing higher priority messages if the queue fills. Delivery is best effort and ambiguous network failures can produce duplicates. Topic/token changes apply to pending messages as well; clear the pending ntfy queue before changing recipients if previous messages must not reach them. No wallet address, pool credentials, network identifiers or raw logs are included in ntfy messages. See [ntfy publishing documentation](https://docs.ntfy.sh/publish/).
