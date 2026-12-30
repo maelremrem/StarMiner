@@ -209,7 +209,7 @@ static void monitor(void *arg)
         portENTER_CRITICAL(&mux);
         if (generation==seen) {
             pending=used;
-            if (test_requested && now-last_test>120) {
+            if (test_requested && now>=last_test && now-last_test>120) {
                 test_requested=false; test_status="expired"; testing=false;
             }
         } else testing=false;
@@ -377,6 +377,10 @@ esp_err_t ntfy_http(httpd_req_t *req)
         if (!accept) return HTTP_send_json_error(req,"409 Conflict","Enable and save notifications; wait 30 seconds between tests.");
         return read_config(req);
     }
+    portENTER_CRITICAL(&mux);
+    bool unchanged=memcmp(&config,&next,sizeof(next))==0;
+    portEXIT_CRITICAL(&mux);
+    if (unchanged) return read_config(req);
     nvs_handle_t h;
     if (nvs_open("notifications",NVS_READWRITE,&h)!=ESP_OK)
         return HTTP_send_json_error(req,"500 Internal Server Error","Cannot open notification storage.");
