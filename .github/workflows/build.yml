@@ -18,6 +18,10 @@ jobs:
       run: |
         gcc -std=c11 -Wall -Wextra -Werror -Imain/tasks tests/autotune_test.c -lm -o /tmp/autotune-test
         /tmp/autotune-test
+    - name: Native ntfy policy tests
+      run: |
+        gcc -std=c11 -Wall -Wextra -Werror -Imain tests/ntfy_test.c -lm -o /tmp/ntfy-test
+        /tmp/ntfy-test
     - name: Test integrations and signature tooling
       run: |
         python3 -m unittest discover -s integrations/bridge

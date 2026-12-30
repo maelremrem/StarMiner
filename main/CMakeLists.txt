@@ -4,6 +4,7 @@ SRCS
     "i2c_bitaxe.c"
     "main.c"
     "operations.c"
+    "ntfy.c"
     "log_buffer.c"
     "nvs_config.c"
     "display.c"

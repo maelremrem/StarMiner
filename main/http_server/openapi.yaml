@@ -17,6 +17,42 @@ servers:
 
 components:
   schemas:
+
+    NotificationSettings:
+      type: object
+      required: [enabled, french, allowHttp, url, events, duration, asicTemp, vrTemp, errorPercent, hashPercent, powerW]
+      properties:
+        enabled: {type: boolean}
+        french: {type: boolean}
+        allowHttp: {type: boolean}
+        url: {type: string, maxLength: 191, example: "https://ntfy.sh"}
+        topic: {type: string, maxLength: 64, writeOnly: true}
+        token: {type: string, maxLength: 127, writeOnly: true}
+        events:
+          type: integer
+          minimum: 0
+          maximum: 65535
+          description: "Bitmask (0–15): ASIC, VRM, errors, hashrate, power, fan, supply, sensor, fault, recovery, pool, Wi-Fi, block candidate, record, failover, resolved."
+        duration: {type: integer, minimum: 10, maximum: 3600}
+        asicTemp: {type: integer, minimum: 30, maximum: 95}
+        vrTemp: {type: integer, minimum: 40, maximum: 120}
+        errorPercent: {type: number, minimum: 0.5, maximum: 100}
+        hashPercent: {type: integer, minimum: 10, maximum: 95}
+        powerW: {type: integer, minimum: 5, maximum: 100}
+    NotificationStatus:
+      allOf:
+        - $ref: '#/components/schemas/NotificationSettings'
+        - type: object
+          properties:
+            available: {type: boolean}
+            hasTopic: {type: boolean}
+            hasToken: {type: boolean}
+            pending: {type: integer}
+            delivery: {type: string}
+            testStatus: {type: string}
+            httpCode: {type: integer}
+            clockReady: {type: boolean}
+            connected: {type: boolean}
     GenericResponse:
       type: object
       required:
@@ -1362,6 +1398,46 @@ components:
       description: Internal server error
 
 paths:
+
+  /api/system/notifications:
+    get:
+      operationId: getNotifications
+      summary: Read native ntfy status and non-secret settings
+      responses:
+        '200':
+          description: Notification settings and status (topic and token are never returned)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationStatus'
+    patch:
+      operationId: patchNotifications
+      summary: Save native ntfy settings or queue a test notification
+      description: Requires same origin and existing physical confirmation when operations lock is enabled. Omitted credentials are kept only if the server is unchanged; empty strings clear them.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/NotificationSettings'
+                - type: object
+                  required: [test]
+                  properties:
+                    test: {type: boolean, enum: [true]}
+      responses:
+        '200':
+          description: Current configuration and delivery status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationStatus'
+        '400':
+          description: Invalid configuration
+        '409':
+          description: Operation requires confirmation or cannot run now
+        '503':
+          description: Worker unavailable
   /api/system/controls:
     get:
       operationId: getOperations

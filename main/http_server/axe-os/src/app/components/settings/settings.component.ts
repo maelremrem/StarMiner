@@ -4,6 +4,7 @@ import { AsyncPipe, NgIf } from '@angular/common';
 import { FormGroup } from '@angular/forms';
 import { Observable, Subject, timer, of } from 'rxjs';
 import { catchError, exhaustMap, takeUntil, timeout } from 'rxjs/operators';
+import { NotificationsComponent } from './notifications.component';
 import { EditComponent } from '../edit/edit.component';
 import { HttpClient } from '@angular/common/http';
 
@@ -24,7 +25,7 @@ interface AutoTuneStatus {
 @Component({
   selector: 'app-settings',
   standalone: true,
-  imports: [AsyncPipe, NgIf, EditComponent],
+  imports: [AsyncPipe, NgIf, EditComponent, NotificationsComponent],
   templateUrl: './settings.component.html',
 })
 export class SettingsComponent implements AfterViewInit, OnInit, OnDestroy {
